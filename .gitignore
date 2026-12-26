@@ -1,0 +1,32 @@
+# PyInstaller output and Python caches
+/build/
+/dist/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+
+# Development environment
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+*.log
+Thumbs.db
+Desktop.ini
+
+# Local data when AIMS_WIDGET_DATA_DIR is inside the checkout
+platform.json
+webview2_profile/
+web_session_state.json
+web_*.signal
+ui_prefs.json
+config.json
+ledger.json
+*.json.*.tmp
