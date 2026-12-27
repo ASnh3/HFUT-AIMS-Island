@@ -27,14 +27,15 @@ from ctypes import wintypes
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
+from .platform_config import openai_base_url, platform_url
 from .storage import data_dir
 from .sync_status import NO_DATA_COPY, STATUS_LABELS, sync_snapshot
-from .web_session import WebSessionManager, platform_url
+from .web_session import WebSessionManager
 
 
 # Logical DIP dimensions (96 DPI baseline; WPF scales vector-sharply to any DPI)
-WINDOW_W = 452.0
-WINDOW_H = 428.0
+WINDOW_W = 472.0
+WINDOW_H = 492.0
 ISLAND_TOP_IN_WIN = 18.0
 DEFAULT_TOP_MARGIN = 10.0
 
@@ -42,11 +43,20 @@ COMPACT_W = 216.0
 COMPACT_H = 36.0
 PULSE_W = 296.0
 PULSE_H = 38.0
-EXPANDED_W = 376.0
-EXPANDED_H = 240.0
+EXPANDED_W = 384.0
+EXPANDED_H = 278.0
 EXPANDED_EMPTY_H = 212.0
 SETTINGS_W = 376.0
 SETTINGS_H = 360.0
+KEYS_W = 396.0
+KEYS_H = 424.0
+
+KEY_TTL_OPTIONS: tuple[tuple[str, str, int], ...] = (
+    ("never", "永不过期", 0),
+    ("7d", "7 天", 7 * 86400),
+    ("1m", "1 个月", 30 * 86400),
+    ("6m", "6 个月", 180 * 86400),
+)
 
 HOVER_EXPAND_DELAY_MS = 45
 HOVER_COLLAPSE_DELAY_MS = 300
@@ -117,6 +127,10 @@ LIQUID_THEMES: dict[str, dict[str, Any]] = {
         "danger_fg": "#FB7185",
         "danger_hover_bg": "#32FB7185",
         "danger_hover_fg": "#FECDD3",
+        "danger_btn_bg": "#DCE11D48",
+        "danger_btn_hover_bg": "#F4F43F5E",
+        "danger_btn_border": "#98FDA4AF",
+        "danger_card_border": "#88FB7185",
         "tint_btn_stops": (("#4438BDF8", 0.0), ("#2A0A84FF", 1.0)),
         "tint_btn_border": (("#6ABAE6FD", 0.0), ("#2E38BDF8", 1.0)),
         "tint_btn_fg": "#BAE6FD",
@@ -136,6 +150,15 @@ LIQUID_THEMES: dict[str, dict[str, Any]] = {
         "pulse_badge_fg": "#BBF7D0",
         "copy_ok_fg": "#6EE7B7",
         "stale_fg": "#FCD34D",
+        "io_in_dot": "#38BDF8",
+        "io_out_dot": "#A78BFA",
+        "input_bg": "#36071120",
+        "input_border": "#44FFFFFF",
+        "input_focus_border": "#B838BDF8",
+        "code_bg": "#32071120",
+        "success_bg": "#2A34D399",
+        "success_border": "#6834D399",
+        "scroll_thumb": "#40FFFFFF",
         "status": {
             "normal": {
                 "dot": "#34D399",
@@ -224,6 +247,10 @@ LIQUID_THEMES: dict[str, dict[str, Any]] = {
         "danger_fg": "#CF2027",
         "danger_hover_bg": "#24DC2626",
         "danger_hover_fg": "#A8161C",
+        "danger_btn_bg": "#E0DC2626",
+        "danger_btn_hover_bg": "#F4B91C1C",
+        "danger_btn_border": "#96DC2626",
+        "danger_card_border": "#88DC2626",
         "tint_btn_stops": (("#30007AFF", 0.0), ("#1A0EA5E9", 1.0)),
         "tint_btn_border": (("#68007AFF", 0.0), ("#340EA5E9", 1.0)),
         "tint_btn_fg": "#0062CC",
@@ -243,6 +270,15 @@ LIQUID_THEMES: dict[str, dict[str, Any]] = {
         "pulse_badge_fg": "#087F43",
         "copy_ok_fg": "#0A9450",
         "stale_fg": "#C76804",
+        "io_in_dot": "#0284C7",
+        "io_out_dot": "#7C3AED",
+        "input_bg": "#DEFFFFFF",
+        "input_border": "#9693C5FD",
+        "input_focus_border": "#D0007AFF",
+        "code_bg": "#1F007AFF",
+        "success_bg": "#2410AF60",
+        "success_border": "#5A0A9450",
+        "scroll_thumb": "#3A122A52",
         "status": {
             "normal": {
                 "dot": "#0A9450",
@@ -482,8 +518,8 @@ ISLAND_XAML = r"""
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         Topmost="True"
-        Width="452"
-        Height="428"
+        Width="472"
+        Height="492"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
@@ -493,6 +529,7 @@ ISLAND_XAML = r"""
     <Window.Resources>
         <FontFamily x:Key="NumFont">Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI</FontFamily>
         <FontFamily x:Key="UiFont">Microsoft YaHei UI, Segoe UI Variable Text, Segoe UI</FontFamily>
+        <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, Courier New</FontFamily>
 
         <!-- Dynamic theme resources (live-swapped between dark & light liquid glass) -->
         <SolidColorBrush x:Key="GlassTextPrimary" Color="#F4F8FF"/>
@@ -513,11 +550,25 @@ ISLAND_XAML = r"""
         <SolidColorBrush x:Key="GlassDangerFg" Color="#FB7185"/>
         <SolidColorBrush x:Key="GlassDangerHoverBg" Color="#32FB7185"/>
         <SolidColorBrush x:Key="GlassDangerHoverFg" Color="#FECDD3"/>
+        <SolidColorBrush x:Key="GlassDangerBtnBg" Color="#DCE11D48"/>
+        <SolidColorBrush x:Key="GlassDangerBtnHoverBg" Color="#F4F43F5E"/>
+        <SolidColorBrush x:Key="GlassDangerBtnBorder" Color="#98FDA4AF"/>
+        <SolidColorBrush x:Key="GlassDangerCardBorder" Color="#88FB7185"/>
         <SolidColorBrush x:Key="GlassTintBtnFg" Color="#BAE6FD"/>
         <SolidColorBrush x:Key="GlassWellTopLine" Color="#52FFFFFF"/>
         <SolidColorBrush x:Key="GlassSegThumbBorder" Color="#5AFFFFFF"/>
         <SolidColorBrush x:Key="GlassMenuFg" Color="#F4F8FF"/>
         <SolidColorBrush x:Key="GlassMenuHighlight" Color="#30FFFFFF"/>
+        <SolidColorBrush x:Key="GlassIoInDot" Color="#38BDF8"/>
+        <SolidColorBrush x:Key="GlassIoOutDot" Color="#A78BFA"/>
+        <SolidColorBrush x:Key="GlassInputBg" Color="#36071120"/>
+        <SolidColorBrush x:Key="GlassInputBorder" Color="#44FFFFFF"/>
+        <SolidColorBrush x:Key="GlassInputFocusBorder" Color="#B838BDF8"/>
+        <SolidColorBrush x:Key="GlassCodeBg" Color="#32071120"/>
+        <SolidColorBrush x:Key="GlassSuccessBg" Color="#2A34D399"/>
+        <SolidColorBrush x:Key="GlassSuccessBorder" Color="#6834D399"/>
+        <SolidColorBrush x:Key="GlassCopyOkFg" Color="#6EE7B7"/>
+        <SolidColorBrush x:Key="GlassScrollThumb" Color="#40FFFFFF"/>
 
         <LinearGradientBrush x:Key="GlassWellFill" StartPoint="0.1,0" EndPoint="0.9,1">
             <GradientStop Color="#20FFFFFF" Offset="0.0"/>
@@ -600,6 +651,11 @@ ISLAND_XAML = r"""
 
         <!-- Circular icon button inside top floating glass capsule -->
         <Style x:Key="IconBtn" TargetType="Button">
+            <Setter Property="ToolTipService.InitialShowDelay" Value="320"/>
+            <Setter Property="ToolTipService.BetweenShowDelay" Value="450"/>
+            <Setter Property="ToolTipService.Placement" Value="Bottom"/>
+            <Setter Property="ToolTipService.VerticalOffset" Value="5"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
             <Setter Property="Width" Value="24"/>
             <Setter Property="Height" Value="24"/>
             <Setter Property="Background" Value="Transparent"/>
@@ -1183,6 +1239,188 @@ ISLAND_XAML = r"""
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Compact pill button used inside API Keys panel -->
+        <Style x:Key="MiniPillBtn" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource GlassTextPrimary}"/>
+            <Setter Property="Background" Value="{DynamicResource GlassWellFill}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassWellBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="9,3.5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="10"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource GlassWellHoverFill}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource GlassHoverPrismBorder}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.80"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="MiniBluePillBtn" TargetType="Button" BasedOn="{StaticResource MiniPillBtn}">
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="Background" Value="{DynamicResource GlassBlueBtnFill}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassBlueBtnBorder}"/>
+        </Style>
+
+        <Style x:Key="MiniDangerPillBtn" TargetType="Button" BasedOn="{StaticResource MiniPillBtn}">
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="Background" Value="{DynamicResource GlassDangerBtnBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassDangerBtnBorder}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="10"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource GlassDangerBtnHoverBg}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.80"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.50"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="KeyDeleteBtn" TargetType="Button">
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="23"/>
+            <Setter Property="Background" Value="{DynamicResource GlassWellFill}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassWellBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="10"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}">
+                            <Canvas Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Path x:Name="TrashPath"
+                                      Data="M 1.8,3.2 L 10.2,3.2 M 4.3,3.2 L 4.7,1.6 L 7.3,1.6 L 7.7,3.2 M 3.0,3.2 L 3.6,10.3 L 8.4,10.3 L 9.0,3.2 M 5.0,5.2 L 5.0,8.5 M 7.0,5.2 L 7.0,8.5"
+                                      Stroke="{DynamicResource GlassTextMuted}"
+                                      StrokeThickness="1.2"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"/>
+                            </Canvas>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource GlassDangerHoverBg}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource GlassDangerCardBorder}"/>
+                                <Setter TargetName="TrashPath" Property="Stroke" Value="{DynamicResource GlassDangerFg}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.78"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.40"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Liquid glass TextBox for creating API key name -->
+        <Style x:Key="GlassTextBox" TargetType="TextBox">
+            <Setter Property="Foreground" Value="{DynamicResource GlassTextPrimary}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource GlassLinkFg}"/>
+            <Setter Property="SelectionBrush" Value="#6638BDF8"/>
+            <Setter Property="Background" Value="{DynamicResource GlassInputBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassInputBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="9,6"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Bd" CornerRadius="10"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="0" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource GlassInputFocusBorder}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Slim translucent ScrollBar for keys list -->
+        <Style x:Key="GlassScrollBarThumb" TargetType="Thumb">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border CornerRadius="2.5" Background="{DynamicResource GlassScrollThumb}" Margin="1,2"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GlassScrollBar" TargetType="ScrollBar">
+            <Setter Property="Width" Value="6"/>
+            <Setter Property="MinWidth" Value="6"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb Style="{StaticResource GlassScrollBarThumb}"/>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <!-- Root transparent layout -->
@@ -1310,6 +1548,8 @@ ISLAND_XAML = r"""
                     <MenuItem x:Name="MenuTheme" Header="切换为浅色冰晶液态玻璃" Style="{StaticResource GlassMenuItem}"/>
                     <MenuItem x:Name="MenuRefresh" Header="立即刷新用量" Style="{StaticResource GlassMenuItem}"/>
                     <MenuItem x:Name="MenuCopyExact" Header="复制今日精确 Token 数" Style="{StaticResource GlassMenuItem}"/>
+                    <MenuItem x:Name="MenuCopyBaseUrl" Header="复制 API 接入地址 (Base URL)" Style="{StaticResource GlassMenuItem}"/>
+                    <MenuItem x:Name="MenuKeys" Header="API 密钥管理（新建 / 复制 / 删除）" Style="{StaticResource GlassMenuItem}"/>
                     <Separator Style="{StaticResource GlassSeparator}"/>
                     <MenuItem x:Name="MenuShowLogin" Header="显示平台登录窗口" Style="{StaticResource GlassMenuItem}"/>
                     <MenuItem x:Name="MenuRelogin" Header="重新登录平台" Style="{StaticResource GlassMenuItem}"/>
@@ -1564,9 +1804,9 @@ ISLAND_XAML = r"""
                     </Border>
                 </Grid>
 
-                <!-- ==================== 2. EXPANDED LIQUID GLASS CARD (376x240) ==================== -->
+                <!-- ==================== 2. EXPANDED LIQUID GLASS CARD (384x278) ==================== -->
                 <Grid x:Name="ExpandedPanel"
-                      Width="376"
+                      Width="384"
                       HorizontalAlignment="Center"
                       VerticalAlignment="Top"
                       Opacity="0"
@@ -1599,7 +1839,7 @@ ISLAND_XAML = r"""
                                     <Ellipse x:Name="HeaderDotGlow" Width="13" Height="13" Fill="#5534D399"/>
                                     <Ellipse x:Name="HeaderDot" Width="7" Height="7" Fill="#34D399"/>
                                 </Grid>
-                                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="168">
+                                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="154">
                                     <TextBlock.Effect>
                                         <DropShadowEffect x:Name="HeaderTextShadow" BlurRadius="5" ShadowDepth="1" Direction="270" Color="Black" Opacity="0.42"/>
                                     </TextBlock.Effect>
@@ -1608,7 +1848,7 @@ ISLAND_XAML = r"""
                                 </TextBlock>
                             </StackPanel>
 
-                            <!-- Floating liquid-glass control capsule (refresh, theme, pin, settings, close) -->
+                            <!-- Floating liquid-glass control capsule (refresh, keys, theme, pin, settings, close) -->
                             <Border x:Name="ControlCapsule"
                                     Grid.Column="1"
                                     CornerRadius="14"
@@ -1618,7 +1858,7 @@ ISLAND_XAML = r"""
                                     Padding="3,1"
                                     VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal">
-                                    <Button x:Name="BtnRefresh" Style="{StaticResource IconBtn}">
+                                    <Button x:Name="BtnRefresh" Style="{StaticResource IconBtn}" ToolTip="刷新今日用量">
                                         <Grid Width="13" Height="13" RenderTransformOrigin="0.5,0.5">
                                             <Grid.RenderTransform>
                                                 <RotateTransform x:Name="RefreshIconRotate" Angle="0"/>
@@ -1629,6 +1869,17 @@ ISLAND_XAML = r"""
                                             <Polygon Points="11.6,1.8 11.7,5.3 8.2,4.7"
                                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                                         </Grid>
+                                    </Button>
+
+                                    <Button x:Name="BtnKeys" Style="{StaticResource IconBtn}" ToolTip="API 配置与密钥管理">
+                                        <Canvas Width="13" Height="13">
+                                            <Ellipse Width="5.2" Height="5.2" Canvas.Left="1.4" Canvas.Top="1.4"
+                                                     Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                     StrokeThickness="1.45"/>
+                                            <Path Data="M 5.8,5.8 L 11.4,11.4 M 9.0,9.0 L 10.5,7.5 M 10.5,10.5 L 11.8,9.2"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  StrokeThickness="1.45" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                        </Canvas>
                                     </Button>
 
                                     <Button x:Name="BtnThemeToggle" Style="{StaticResource IconBtn}">
@@ -1665,7 +1916,7 @@ ISLAND_XAML = r"""
                                         </Grid>
                                     </Button>
 
-                                    <Button x:Name="BtnSettings" Style="{StaticResource IconBtn}">
+                                    <Button x:Name="BtnSettings" Style="{StaticResource IconBtn}" ToolTip="设置：外观、置顶和自启">
                                         <Grid Width="13" Height="13">
                                             <Path Data="M 6.5,4.2 A 2.3,2.3 0 1 0 6.5,8.8 A 2.3,2.3 0 1 0 6.5,4.2 M 6.5,1.3 L 6.5,2.7 M 6.5,10.3 L 6.5,11.7 M 1.3,6.5 L 2.7,6.5 M 10.3,6.5 L 11.7,6.5 M 2.8,2.8 L 3.8,3.8 M 9.2,9.2 L 10.2,10.2 M 10.2,2.8 L 9.2,3.8 M 3.8,9.2 L 2.8,10.2"
                                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -1673,7 +1924,7 @@ ISLAND_XAML = r"""
                                         </Grid>
                                     </Button>
 
-                                    <Button x:Name="BtnClose" Style="{StaticResource CloseIconBtn}">
+                                    <Button x:Name="BtnClose" Style="{StaticResource CloseIconBtn}" ToolTip="退出灵动岛">
                                         <Path Data="M 2.8,2.8 L 10.2,10.2 M 10.2,2.8 L 2.8,10.2"
                                               Width="13" Height="13"
                                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -1744,8 +1995,64 @@ ISLAND_XAML = r"""
                                 </Grid>
                             </Grid>
 
+                            <!-- Real-time today Input / Output Token breakdown bar -->
+                            <Border x:Name="IoSplitBorder"
+                                    Style="{StaticResource MetricWellBorder}"
+                                    CornerRadius="12"
+                                    Padding="11,6.5"
+                                    Margin="0,8,0,0">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Ellipse Width="6" Height="6" Fill="{DynamicResource GlassIoInDot}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                            <TextBlock Text="输入 " Foreground="{DynamicResource GlassTextMuted}"
+                                                       FontFamily="{StaticResource UiFont}" FontSize="10.8" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                                <Run x:Name="IoInputNum" Text="—" Foreground="{DynamicResource GlassTextPrimary}"
+                                                     FontFamily="{StaticResource NumFont}" FontSize="12.5" FontWeight="SemiBold"/>
+                                                <Run x:Name="IoInputUnit" Text="" Foreground="{DynamicResource GlassTextSecondary}"
+                                                     FontFamily="{StaticResource UiFont}" FontSize="10" FontWeight="Medium"/>
+                                            </TextBlock>
+                                        </StackPanel>
+
+                                        <Border Grid.Column="1" Width="1" Height="13" Background="{DynamicResource GlassDividerBrush}" Margin="8,0"/>
+
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                            <Ellipse Width="6" Height="6" Fill="{DynamicResource GlassIoOutDot}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                            <TextBlock Text="输出 " Foreground="{DynamicResource GlassTextMuted}"
+                                                       FontFamily="{StaticResource UiFont}" FontSize="10.8" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                                <Run x:Name="IoOutputNum" Text="—" Foreground="{DynamicResource GlassTextPrimary}"
+                                                     FontFamily="{StaticResource NumFont}" FontSize="12.5" FontWeight="SemiBold"/>
+                                                <Run x:Name="IoOutputUnit" Text="" Foreground="{DynamicResource GlassTextSecondary}"
+                                                     FontFamily="{StaticResource UiFont}" FontSize="10" FontWeight="Medium"/>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid Height="3" Margin="0,5,0,0">
+                                        <Border CornerRadius="1.5" Background="{DynamicResource GlassRingTrackBrush}"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition x:Name="IoInBarCol" Width="0*"/>
+                                                <ColumnDefinition x:Name="IoOutBarCol" Width="0*"/>
+                                                <ColumnDefinition x:Name="IoEmptyBarCol" Width="1*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" CornerRadius="1.5,0,0,1.5" Background="{DynamicResource GlassIoInDot}"/>
+                                            <Border Grid.Column="1" CornerRadius="0,1.5,1.5,0" Background="{DynamicResource GlassIoOutDot}"/>
+                                        </Grid>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
                             <!-- AVTrace-inspired 3 independent liquid-glass metric wells -->
-                            <Grid Margin="0,12,0,0">
+                            <Grid Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="7"/>
@@ -2041,6 +2348,286 @@ ISLAND_XAML = r"""
                     </StackPanel>
                 </Grid>
 
+                <!-- ==================== 4. LIQUID GLASS API KEYS PANEL (396x424) ==================== -->
+                <Grid x:Name="KeysPanel"
+                      Width="396"
+                      Height="424"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Top"
+                      Opacity="0"
+                      IsHitTestVisible="False"
+                      RenderTransformOrigin="0.5,0.14">
+                    <Grid.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform x:Name="KeysScale" ScaleX="0.94" ScaleY="0.94"/>
+                            <TranslateTransform x:Name="KeysTranslate" Y="6"/>
+                        </TransformGroup>
+                    </Grid.RenderTransform>
+
+                    <Grid Margin="18,14,18,12">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="26"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="22"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Top navigation bar -->
+                        <Grid Grid.Row="0">
+                            <Button x:Name="BtnKeysBack"
+                                    Style="{StaticResource LinkBtn}"
+                                    HorizontalAlignment="Left"
+                                    Padding="4,2">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="M 5.5,1 L 1,5.5 L 5.5,10" Width="7" Height="11"
+                                          Stroke="{DynamicResource GlassLinkFg}" StrokeThickness="1.7"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBlock Text="返回" Foreground="{DynamicResource GlassLinkFg}"
+                                               FontFamily="{StaticResource UiFont}" FontSize="12" FontWeight="SemiBold"/>
+                                </StackPanel>
+                            </Button>
+
+                            <TextBlock x:Name="KeysTitleText"
+                                       Text="API 密钥"
+                                       Foreground="{DynamicResource GlassTextPrimary}"
+                                       FontFamily="{StaticResource UiFont}"
+                                       FontSize="13.5"
+                                       FontWeight="Bold"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"/>
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button x:Name="BtnKeysRefresh" Style="{StaticResource IconBtn}" Margin="0,0,5,0" ToolTip="刷新 API 密钥列表">
+                                    <Grid Width="13" Height="13" RenderTransformOrigin="0.5,0.5">
+                                        <Grid.RenderTransform>
+                                            <RotateTransform x:Name="KeysRefreshRotate" Angle="0"/>
+                                        </Grid.RenderTransform>
+                                        <Path Data="M 10.9,4.3 A 4.8,4.8 0 1 0 11.2,7.8"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                              StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                        <Polygon Points="11.6,1.8 11.7,5.3 8.2,4.7"
+                                                 Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                    </Grid>
+                                </Button>
+                                <Button x:Name="BtnKeysToggleCreate"
+                                        Content="+ 新建"
+                                        Style="{StaticResource MiniBluePillBtn}"
+                                        Padding="10,3.5"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- OpenAI Base URL bar -->
+                        <Border Grid.Row="1"
+                                CornerRadius="12"
+                                Background="{DynamicResource GlassWellFill}"
+                                BorderBrush="{DynamicResource GlassWellBorder}"
+                                BorderThickness="1"
+                                Padding="10,6"
+                                Margin="0,9,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border CornerRadius="6" Background="{DynamicResource GlassCodeBg}" Padding="6,2" VerticalAlignment="Center" Margin="0,0,7,0">
+                                    <TextBlock Text="Base URL" Foreground="{DynamicResource GlassLinkFg}"
+                                               FontFamily="{StaticResource NumFont}" FontSize="10.2" FontWeight="SemiBold"/>
+                                </Border>
+                                <TextBlock x:Name="KeysBaseUrlText"
+                                           Grid.Column="1"
+                                           Text="http://172.31.243.207/v1"
+                                           Foreground="{DynamicResource GlassTextSecondary}"
+                                           FontFamily="{StaticResource MonoFont}"
+                                           FontSize="11"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="0,0,6,0"/>
+                                <Button x:Name="BtnCopyBaseUrl"
+                                        Grid.Column="2"
+                                        Content="复制"
+                                        Style="{StaticResource MiniPillBtn}"
+                                        Padding="8,2.5"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- Newly created API key highlight card (visible only right after creation) -->
+                        <Border x:Name="CreatedKeyCard"
+                                Grid.Row="2"
+                                Visibility="Collapsed"
+                                CornerRadius="13"
+                                Background="{DynamicResource GlassSuccessBg}"
+                                BorderBrush="{DynamicResource GlassSuccessBorder}"
+                                BorderThickness="1"
+                                Padding="10,8"
+                                Margin="0,8,0,0">
+                            <StackPanel>
+                                <Grid>
+                                    <TextBlock x:Name="CreatedKeyTitle"
+                                               Text="✓ 密钥已创建（请立即复制保存）"
+                                               Foreground="{DynamicResource GlassCopyOkFg}"
+                                               FontFamily="{StaticResource UiFont}"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center"/>
+                                    <Button x:Name="BtnDismissCreatedKey"
+                                            ToolTip="关闭新密钥提示"
+                                            Style="{StaticResource IconBtn}"
+                                            Width="20" Height="20"
+                                            HorizontalAlignment="Right">
+                                        <Path Data="M 3,3 L 9,9 M 9,3 L 3,9" Width="12" Height="12"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                              StrokeThickness="1.4" StrokeStartLineCap="Round"/>
+                                    </Button>
+                                </Grid>
+                                <Grid Margin="0,6,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border CornerRadius="8" Background="{DynamicResource GlassCodeBg}" Padding="8,4.5" Margin="0,0,7,0">
+                                        <TextBlock x:Name="CreatedKeyValueText"
+                                                   Text="••••••••"
+                                                   Foreground="{DynamicResource GlassTextPrimary}"
+                                                   FontFamily="{StaticResource MonoFont}"
+                                                   FontSize="11"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </Border>
+                                    <Button x:Name="BtnCopyCreatedKey"
+                                            Grid.Column="1"
+                                            Content="复制密钥"
+                                            Style="{StaticResource MiniBluePillBtn}"
+                                            Padding="10,4"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Inline create API key form card -->
+                        <Border x:Name="CreateKeyCard"
+                                Grid.Row="3"
+                                Visibility="Collapsed"
+                                CornerRadius="14"
+                                Background="{DynamicResource GlassWellFill}"
+                                BorderBrush="{DynamicResource GlassWellBorder}"
+                                BorderThickness="1"
+                                Padding="11,9"
+                                Margin="0,8,0,0">
+                            <StackPanel>
+                                <TextBlock Text="新建推理 API 密钥"
+                                           Foreground="{DynamicResource GlassTextPrimary}"
+                                           FontFamily="{StaticResource UiFont}"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"/>
+                                <Grid Margin="0,7,0,0">
+                                    <TextBox x:Name="TxtNewKeyName" Style="{StaticResource GlassTextBox}" MaxLength="80"/>
+                                    <TextBlock x:Name="TxtNewKeyNameHint"
+                                               Text="输入密钥名称（例如：Cursor / Claude Code）"
+                                               Foreground="{DynamicResource GlassTextMuted}"
+                                               FontFamily="{StaticResource UiFont}"
+                                               FontSize="11.5"
+                                               Margin="10,0,10,0"
+                                               VerticalAlignment="Center"
+                                               IsHitTestVisible="False"/>
+                                </Grid>
+                                <Grid Margin="0,7,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="有效期"
+                                               Foreground="{DynamicResource GlassTextMuted}"
+                                               FontFamily="{StaticResource UiFont}"
+                                               FontSize="11"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,8,0"/>
+                                    <UniformGrid Grid.Column="1" Rows="1" Columns="4">
+                                        <Button x:Name="BtnTtlNever" Content="永不过期" Style="{StaticResource MiniPillBtn}" Margin="0,0,4,0" Padding="4,3"/>
+                                        <Button x:Name="BtnTtl7d" Content="7 天" Style="{StaticResource MiniPillBtn}" Margin="0,0,4,0" Padding="4,3"/>
+                                        <Button x:Name="BtnTtl1m" Content="1 个月" Style="{StaticResource MiniPillBtn}" Margin="0,0,4,0" Padding="4,3"/>
+                                        <Button x:Name="BtnTtl6m" Content="6 个月" Style="{StaticResource MiniPillBtn}" Margin="0" Padding="4,3"/>
+                                    </UniformGrid>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="BtnCancelCreate" Grid.Column="0" Content="取消" Style="{StaticResource MiniPillBtn}" Height="29"/>
+                                    <Button x:Name="BtnSubmitCreate" Grid.Column="2" Content="创建密钥" Style="{StaticResource MiniBluePillBtn}" Height="29"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Existing API keys list -->
+                        <Grid Grid.Row="4" Margin="0,8,0,0">
+                            <ScrollViewer x:Name="KeysScrollViewer"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          PanningMode="VerticalOnly">
+                                <ScrollViewer.Resources>
+                                    <Style TargetType="ScrollBar" BasedOn="{StaticResource GlassScrollBar}"/>
+                                </ScrollViewer.Resources>
+                                <StackPanel x:Name="KeysListStack"/>
+                            </ScrollViewer>
+
+                            <Border x:Name="KeysEmptyBox"
+                                    Visibility="Visible"
+                                    CornerRadius="13"
+                                    Background="{DynamicResource GlassWellFill}"
+                                    BorderBrush="{DynamicResource GlassWellBorder}"
+                                    BorderThickness="1"
+                                    Padding="14,16"
+                                    VerticalAlignment="Center">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock x:Name="KeysEmptyTitle"
+                                               Text="正在加载 API 密钥…"
+                                               Foreground="{DynamicResource GlassTextPrimary}"
+                                               FontFamily="{StaticResource UiFont}"
+                                               FontSize="12.5"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Center"/>
+                                    <TextBlock x:Name="KeysEmptySub"
+                                               Text="将同步当前登录账号的可用密钥列表"
+                                               Foreground="{DynamicResource GlassTextMuted}"
+                                               FontFamily="{StaticResource UiFont}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               TextAlignment="Center"
+                                               Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Bottom notice bar -->
+                        <Grid Grid.Row="5" Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="KeysNoticeText"
+                                       Text="点击「复制」获取完整密钥，点击右侧图标可删除"
+                                       Foreground="{DynamicResource GlassTextMuted}"
+                                       FontFamily="{StaticResource UiFont}"
+                                       FontSize="11"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,0,8,0"/>
+                            <TextBlock x:Name="KeysStatusText"
+                                       Grid.Column="1"
+                                       Text="● 已连接"
+                                       Foreground="#34D399"
+                                       FontFamily="{StaticResource UiFont}"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"/>
+                        </Grid>
+                    </Grid>
+                </Grid>
+
                 <!-- Layer 2i: Click-origin liquid dual-ring ripple layer -->
                 <Canvas x:Name="RippleLayer" IsHitTestVisible="False"/>
             </Grid>
@@ -2148,6 +2735,28 @@ class WpfDynamicIslandApp:
         self._current_unlimited = False
         self._current_fresh = False
         self._current_warn_bucket = "normal"
+        self._current_input_tokens: int | None = None
+        self._current_output_tokens: int | None = None
+        self._current_cached_input_tokens: int | None = None
+
+        # API Keys panel state
+        self._account_epoch = ""
+        self._relogin_epoch = ""
+        self._keys_items: list[dict[str, Any]] = []
+        self._keys_loaded = False
+        self._keys_loading = False
+        self._create_form_open = False
+        self._selected_ttl_key = "never"
+        self._created_key_id = ""
+        self._created_key_secret = ""
+        self._confirm_delete_key_id = ""
+        self._deleting_key_id = ""
+        self._keys_notice_until = 0.0
+        self._base_url_copy_until = 0.0
+        self._pending_api_req: dict[str, Any] | None = None
+        self._api_poll_timer: Any = None
+        self._key_copy_buttons: dict[str, Any] = {}
+        self._base_url_text = openai_base_url()
 
         # Smooth rolling number state
         self._roll_from = 0
@@ -2269,6 +2878,7 @@ class WpfDynamicIslandApp:
             "LeftSheenLine", "BotLineStop0", "BotLineStop1", "BotLineStop2",
             "RippleLayer",
             "IslandContextMenu", "MenuPin", "MenuTheme", "MenuRefresh", "MenuCopyExact",
+            "MenuCopyBaseUrl", "MenuKeys",
             "MenuShowLogin", "MenuRelogin", "MenuSettings", "MenuResetPos", "MenuQuit",
             "CompactPanel", "CompactScale", "CompactTextShadow",
             "MiniRingArc", "MiniRingRotate", "MiniArcStop1", "MiniArcStop2",
@@ -2278,11 +2888,13 @@ class WpfDynamicIslandApp:
             "ExpandedPanel", "ExpandedScale", "ExpandedTranslate",
             "HeaderRipple", "HeaderRippleScale", "HeaderDotGlow", "HeaderDot", "HeaderSubRun", "HeaderTextShadow",
             "ControlCapsule",
-            "BtnRefresh", "RefreshIconRotate",
+            "BtnRefresh", "RefreshIconRotate", "BtnKeys",
             "BtnThemeToggle", "ThemeIconScale", "ThemeIconRotate", "IconThemeSun", "IconThemeMoon",
             "BtnPin", "PinIconPath", "BtnSettings", "BtnClose",
             "DataBody", "BtnHeroCopy", "HeroTextShadow", "HeroNumRun", "HeroUnitRun", "HeroSubLineText",
             "BigRingArc", "BigArcStop1", "BigArcStop2", "BigArcStop3", "BigRingGlow", "BigRingText", "RingTextShadow",
+            "IoSplitBorder", "IoInputNum", "IoInputUnit", "IoOutputNum", "IoOutputUnit",
+            "IoInBarCol", "IoOutBarCol", "IoEmptyBarCol",
             "MetricWell1", "MetricWell2", "MetricWell3",
             "MetricReqNum", "MetricLimitNum", "MetricLimitUnit",
             "MetricThirdLabel", "MetricThirdNum", "MetricThirdUnit",
@@ -2295,6 +2907,15 @@ class WpfDynamicIslandApp:
             "RowSnap", "ToggleSnapTrack", "ToggleSnapX",
             "RowAutostart", "ToggleAutostartTrack", "ToggleAutostartX",
             "BtnRelogin", "BtnResetPos", "SettingsNoticeText", "BtnQuit",
+            "KeysPanel", "KeysScale", "KeysTranslate",
+            "BtnKeysBack", "KeysTitleText", "BtnKeysRefresh", "KeysRefreshRotate", "BtnKeysToggleCreate",
+            "KeysBaseUrlText", "BtnCopyBaseUrl",
+            "CreatedKeyCard", "CreatedKeyTitle", "BtnDismissCreatedKey", "CreatedKeyValueText", "BtnCopyCreatedKey",
+            "CreateKeyCard", "TxtNewKeyName", "TxtNewKeyNameHint",
+            "BtnTtlNever", "BtnTtl7d", "BtnTtl1m", "BtnTtl6m",
+            "BtnCancelCreate", "BtnSubmitCreate",
+            "KeysScrollViewer", "KeysListStack", "KeysEmptyBox", "KeysEmptyTitle", "KeysEmptySub",
+            "KeysNoticeText", "KeysStatusText",
         ]
         for name in names:
             self._el[name] = self.win.FindName(name)
@@ -2307,6 +2928,8 @@ class WpfDynamicIslandApp:
         self._set_toggle_visual("Snap", bool(self.prefs.get("snap_to_top", True)), animate=False)
         self._set_toggle_visual("Autostart", bool(self.prefs.get("autostart", False)), animate=False)
         self._el["SettingsNoticeText"].Text = f"平台：{_platform_host()}"
+        self._el["KeysBaseUrlText"].Text = self._base_url_text
+        self._update_ttl_button_visuals()
 
         def on_source_initialized(_sender: Any, _args: Any) -> None:
             hwnd = int(WindowInteropHelper(self.win).Handle.ToInt64())
@@ -2346,6 +2969,10 @@ class WpfDynamicIslandApp:
         self._poll_timer.Interval = System.TimeSpan.FromMilliseconds(350)
         self._poll_timer.Tick += lambda _s, _e: self._poll_state()
         self._poll_timer.Start()
+
+        self._api_poll_timer = DispatcherTimer()
+        self._api_poll_timer.Interval = System.TimeSpan.FromMilliseconds(80)
+        self._api_poll_timer.Tick += self._on_api_poll_tick
 
         self.wpf_app = Application()
         self.wpf_app.Run(self.win)
@@ -2499,6 +3126,7 @@ class WpfDynamicIslandApp:
 
         target = _normalize_theme_name(theme_name)
         self.theme = target
+        self._el["BtnThemeToggle"].ToolTip = "切换到浅色主题" if target == "dark" else "切换到深色主题"
         pal = self._palette()
 
         if persist:
@@ -2524,11 +3152,25 @@ class WpfDynamicIslandApp:
         res["GlassDangerFg"] = self._solid_brush(pal["danger_fg"])
         res["GlassDangerHoverBg"] = self._solid_brush(pal["danger_hover_bg"])
         res["GlassDangerHoverFg"] = self._solid_brush(pal["danger_hover_fg"])
+        res["GlassDangerBtnBg"] = self._solid_brush(pal["danger_btn_bg"])
+        res["GlassDangerBtnHoverBg"] = self._solid_brush(pal["danger_btn_hover_bg"])
+        res["GlassDangerBtnBorder"] = self._solid_brush(pal["danger_btn_border"])
+        res["GlassDangerCardBorder"] = self._solid_brush(pal["danger_card_border"])
         res["GlassTintBtnFg"] = self._solid_brush(pal["tint_btn_fg"])
         res["GlassWellTopLine"] = self._solid_brush(pal["well_top_line"])
         res["GlassSegThumbBorder"] = self._solid_brush(pal["seg_thumb_border"])
         res["GlassMenuFg"] = self._solid_brush(pal["menu_fg"])
         res["GlassMenuHighlight"] = self._solid_brush(pal["menu_highlight"])
+        res["GlassIoInDot"] = self._solid_brush(pal["io_in_dot"])
+        res["GlassIoOutDot"] = self._solid_brush(pal["io_out_dot"])
+        res["GlassInputBg"] = self._solid_brush(pal["input_bg"])
+        res["GlassInputBorder"] = self._solid_brush(pal["input_border"])
+        res["GlassInputFocusBorder"] = self._solid_brush(pal["input_focus_border"])
+        res["GlassCodeBg"] = self._solid_brush(pal["code_bg"])
+        res["GlassSuccessBg"] = self._solid_brush(pal["success_bg"])
+        res["GlassSuccessBorder"] = self._solid_brush(pal["success_border"])
+        res["GlassCopyOkFg"] = self._solid_brush(pal["copy_ok_fg"])
+        res["GlassScrollThumb"] = self._solid_brush(pal["scroll_thumb"])
 
         res["GlassWellFill"] = self._linear_brush(pal["well_stops"], (0.1, 0.0), (0.9, 1.0))
         res["GlassWellHoverFill"] = self._linear_brush(pal["well_hover_stops"], (0.1, 0.0), (0.9, 1.0))
@@ -2606,6 +3248,9 @@ class WpfDynamicIslandApp:
 
         # Sync switches, pin button, and status-colored optical layers
         self._update_pin_button_visual()
+        self._update_ttl_button_visuals()
+        if self._keys_loaded:
+            self._render_keys_list()
         self._set_toggle_visual("Topmost", bool(self.prefs.get("topmost", True)), animate=False)
         self._set_toggle_visual("Snap", bool(self.prefs.get("snap_to_top", True)), animate=False)
         self._set_toggle_visual("Autostart", bool(self.prefs.get("autostart", False)), animate=False)
@@ -2679,6 +3324,8 @@ class WpfDynamicIslandApp:
         self._el["Orb2Stop"].Color = self._color(o2)
         self._el["Orb3Stop"].Color = self._color(o3)
         self._el["SettingsStatusText"].Foreground = dot_b
+        if self._el.get("KeysStatusText") is not None:
+            self._el["KeysStatusText"].Foreground = dot_b
 
     # --------------------------------------------------------------- monitor & positioning
 
@@ -2971,15 +3618,23 @@ class WpfDynamicIslandApp:
         if new_mode == "compact":
             transition(self._el["ExpandedPanel"], self._el["ExpandedScale"], self._el["ExpandedTranslate"], show=False, delay_ms=0, dur_ms=95, hide_y=-6.0)
             transition(self._el["SettingsPanel"], self._el["SettingsScale"], self._el["SettingsTranslate"], show=False, delay_ms=0, dur_ms=95, hide_y=6.0)
+            transition(self._el["KeysPanel"], self._el["KeysScale"], self._el["KeysTranslate"], show=False, delay_ms=0, dur_ms=95, hide_y=6.0)
             transition(self._el["CompactPanel"], self._el["CompactScale"], None, show=True, delay_ms=85, dur_ms=170)
         elif new_mode == "expanded":
             transition(self._el["CompactPanel"], self._el["CompactScale"], None, show=False, delay_ms=0, dur_ms=85)
             transition(self._el["SettingsPanel"], self._el["SettingsScale"], self._el["SettingsTranslate"], show=False, delay_ms=0, dur_ms=100, hide_y=6.0)
+            transition(self._el["KeysPanel"], self._el["KeysScale"], self._el["KeysTranslate"], show=False, delay_ms=0, dur_ms=100, hide_y=6.0)
             transition(self._el["ExpandedPanel"], self._el["ExpandedScale"], self._el["ExpandedTranslate"], show=True, delay_ms=35, dur_ms=210)
         elif new_mode == "settings":
             transition(self._el["CompactPanel"], self._el["CompactScale"], None, show=False, delay_ms=0, dur_ms=85)
             transition(self._el["ExpandedPanel"], self._el["ExpandedScale"], self._el["ExpandedTranslate"], show=False, delay_ms=0, dur_ms=100, hide_y=-6.0)
+            transition(self._el["KeysPanel"], self._el["KeysScale"], self._el["KeysTranslate"], show=False, delay_ms=0, dur_ms=100, hide_y=6.0)
             transition(self._el["SettingsPanel"], self._el["SettingsScale"], self._el["SettingsTranslate"], show=True, delay_ms=35, dur_ms=210)
+        elif new_mode == "keys":
+            transition(self._el["CompactPanel"], self._el["CompactScale"], None, show=False, delay_ms=0, dur_ms=85)
+            transition(self._el["ExpandedPanel"], self._el["ExpandedScale"], self._el["ExpandedTranslate"], show=False, delay_ms=0, dur_ms=100, hide_y=-6.0)
+            transition(self._el["SettingsPanel"], self._el["SettingsScale"], self._el["SettingsTranslate"], show=False, delay_ms=0, dur_ms=100, hide_y=6.0)
+            transition(self._el["KeysPanel"], self._el["KeysScale"], self._el["KeysTranslate"], show=True, delay_ms=35, dur_ms=210)
 
     def _animate_window_pos(self, target_left: float, target_top: float, *, bouncy: bool = True) -> None:
         from System import TimeSpan
@@ -3156,7 +3811,9 @@ class WpfDynamicIslandApp:
     # --------------------------------------------------------------- mode switching
 
     def _apply_current_shell_target(self, *, expanding: bool | None = None, fast: bool = False) -> None:
-        if self.mode == "settings":
+        if self.mode == "keys":
+            self._animate_shell(KEYS_W, KEYS_H, 26.0, expanding=True)
+        elif self.mode == "settings":
             self._animate_shell(SETTINGS_W, SETTINGS_H, 26.0, expanding=True)
         elif self.mode == "expanded":
             h = EXPANDED_H if self._has_data else EXPANDED_EMPTY_H
@@ -3178,13 +3835,15 @@ class WpfDynamicIslandApp:
             self._apply_current_shell_target()
             return
         old_mode = self.mode
+        if old_mode == "keys":
+            self._reset_keys_cache()
         self.mode = new_mode
         if new_mode != "compact":
             self._hide_pulse_badge(animate=False)
         self._hover_expand_timer.Stop()
         self._hover_collapse_timer.Stop()
         self._animate_panel_state(new_mode)
-        expanding = new_mode != "compact" and not (old_mode == "settings" and new_mode == "expanded")
+        expanding = new_mode != "compact" and not (old_mode in ("settings", "keys") and new_mode == "expanded")
         self._apply_current_shell_target(expanding=expanding)
         self._update_pin_button_visual()
 
@@ -3251,12 +3910,12 @@ class WpfDynamicIslandApp:
         try:
             from System.Windows import DependencyObject
             from System.Windows.Controls import MenuItem
-            from System.Windows.Controls.Primitives import ButtonBase
+            from System.Windows.Controls.Primitives import ButtonBase, ScrollBar, TextBoxBase, Thumb
             from System.Windows.Media import VisualTreeHelper
 
             cur = source
             while cur is not None:
-                if isinstance(cur, (ButtonBase, MenuItem)):
+                if isinstance(cur, (ButtonBase, MenuItem, TextBoxBase, ScrollBar, Thumb)):
                     return True
                 if isinstance(cur, DependencyObject):
                     cur = VisualTreeHelper.GetParent(cur)
@@ -3281,7 +3940,7 @@ class WpfDynamicIslandApp:
 
         # Sub-controls gently dim parent prism rim when hovered (AVTrace hierarchy)
         for child_name in (
-            "ControlCapsule", "MetricWell1", "MetricWell2", "MetricWell3",
+            "ControlCapsule", "IoSplitBorder", "MetricWell1", "MetricWell2", "MetricWell3",
             "BtnRelogin", "BtnResetPos", "BtnPrimaryAction",
         ):
             el = self._el[child_name]
@@ -3290,6 +3949,7 @@ class WpfDynamicIslandApp:
 
         # Header buttons
         self._el["BtnRefresh"].Click += lambda _s, _e: self._manual_refresh()
+        self._el["BtnKeys"].Click += lambda _s, _e: self._open_keys_panel()
         self._el["BtnThemeToggle"].Click += lambda _s, _e: self._toggle_theme()
         self._el["BtnPin"].Click += lambda _s, _e: self._toggle_pin()
         self._el["BtnSettings"].Click += lambda _s, _e: self._set_mode("settings")
@@ -3302,6 +3962,10 @@ class WpfDynamicIslandApp:
 
         self._el["BtnRefresh"].MouseEnter += lambda _s, _e: self._set_footer_hint("点击立即从平台同步最新用量", None)
         self._el["BtnRefresh"].MouseLeave += lambda _s, _e: self._clear_footer_hint()
+        self._el["BtnKeys"].MouseEnter += lambda _s, _e: self._set_footer_hint("管理 API 密钥（查看 / 新建 / 复制 / 删除）", "link")
+        self._el["BtnKeys"].MouseLeave += lambda _s, _e: self._clear_footer_hint()
+        self._el["IoSplitBorder"].MouseEnter += lambda _s, _e: self._on_io_bar_enter()
+        self._el["IoSplitBorder"].MouseLeave += lambda _s, _e: self._clear_footer_hint()
         self._el["BtnThemeToggle"].MouseEnter += lambda _s, _e: self._set_footer_hint(
             "切换为浅色冰晶液态玻璃" if self.theme == "dark" else "切换为深色星海液态玻璃",
             None,
@@ -3330,11 +3994,29 @@ class WpfDynamicIslandApp:
         self._el["BtnResetPos"].Click += lambda _s, _e: self._reset_to_top_center()
         self._el["BtnQuit"].Click += lambda _s, _e: self.close()
 
+        # API Keys panel controls
+        self._el["BtnKeysBack"].Click += lambda _s, _e: self._set_mode("expanded")
+        self._el["BtnKeysRefresh"].Click += lambda _s, _e: self._refresh_keys_list(spin=True)
+        self._el["BtnKeysToggleCreate"].Click += lambda _s, _e: self._toggle_create_form()
+        self._el["BtnCopyBaseUrl"].Click += lambda _s, _e: self._copy_base_url()
+        self._el["BtnCopyCreatedKey"].Click += lambda _s, _e: self._copy_created_key()
+        self._el["BtnDismissCreatedKey"].Click += lambda _s, _e: self._dismiss_created_key_banner()
+        self._el["BtnCancelCreate"].Click += lambda _s, _e: self._toggle_create_form(False)
+        self._el["BtnSubmitCreate"].Click += lambda _s, _e: self._submit_create_key()
+        self._el["BtnTtlNever"].Click += lambda _s, _e: self._select_ttl("never")
+        self._el["BtnTtl7d"].Click += lambda _s, _e: self._select_ttl("7d")
+        self._el["BtnTtl1m"].Click += lambda _s, _e: self._select_ttl("1m")
+        self._el["BtnTtl6m"].Click += lambda _s, _e: self._select_ttl("6m")
+        self._el["TxtNewKeyName"].TextChanged += self._on_new_key_name_changed
+        self._el["TxtNewKeyName"].KeyDown += self._on_new_key_name_keydown
+
         # Context menu
         self._el["MenuPin"].Click += lambda _s, _e: self._toggle_pin_from_menu()
         self._el["MenuTheme"].Click += lambda _s, _e: self._toggle_theme()
         self._el["MenuRefresh"].Click += lambda _s, _e: self._manual_refresh()
         self._el["MenuCopyExact"].Click += lambda _s, _e: self._copy_exact_tokens()
+        self._el["MenuCopyBaseUrl"].Click += lambda _s, _e: self._copy_base_url()
+        self._el["MenuKeys"].Click += lambda _s, _e: self._open_keys_panel()
         self._el["MenuShowLogin"].Click += lambda _s, _e: (
             self.manager.request_show() if self.manager.running() else self._reconnect()
         )
@@ -3550,7 +4232,14 @@ class WpfDynamicIslandApp:
         from System.Windows.Input import Key
 
         if args.Key == Key.Escape:
-            if self.mode == "settings":
+            if self.mode == "keys":
+                if self._confirm_delete_key_id:
+                    self._cancel_delete_confirm()
+                elif self._create_form_open:
+                    self._toggle_create_form(False)
+                else:
+                    self._set_mode("expanded")
+            elif self.mode == "settings":
                 self._set_mode("expanded")
             elif self.mode == "expanded":
                 self.pinned = False
@@ -3570,6 +4259,614 @@ class WpfDynamicIslandApp:
 
     # --------------------------------------------------------------- user actions
 
+    def _on_io_bar_enter(self) -> None:
+        inp = self._current_input_tokens
+        out = self._current_output_tokens
+        cached = self._current_cached_input_tokens
+        if inp is None and out is None:
+            self._set_footer_hint("等待平台同步今日输入/输出 Token 明细…", None)
+            return
+        in_text = "—" if inp is None else f"{inp:,}"
+        out_text = "—" if out is None else f"{out:,}"
+        text = f"今日输入 {in_text} · 输出 {out_text}"
+        if cached and cached > 0:
+            text += f"（缓存 {cached:,}）"
+        self._set_footer_hint(text, "link")
+
+    def _render_io_breakdown(
+        self,
+        input_tokens: int | None,
+        output_tokens: int | None,
+        cached_tokens: int | None,
+    ) -> None:
+        from System.Windows import GridLength, GridUnitType
+
+        self._current_input_tokens = input_tokens
+        self._current_output_tokens = output_tokens
+        self._current_cached_input_tokens = cached_tokens
+
+        for side, count in (("Input", input_tokens), ("Output", output_tokens)):
+            num, unit = ("—", "") if count is None else self._format_amount_parts(count)
+            self._el[f"Io{side}Num"].Text = num
+            self._el[f"Io{side}Unit"].Text = f" {unit}" if unit else ""
+
+        # A partial breakdown does not imply a 100% share for its known side.
+        in_ratio = out_ratio = 0.0
+        if input_tokens is not None and output_tokens is not None:
+            total = input_tokens + output_tokens
+            if total > 0:
+                in_ratio = input_tokens / total
+                out_ratio = output_tokens / total
+        self._el["IoInBarCol"].Width = GridLength(in_ratio, GridUnitType.Star)
+        self._el["IoOutBarCol"].Width = GridLength(out_ratio, GridUnitType.Star)
+        self._el["IoEmptyBarCol"].Width = GridLength(0.0 if in_ratio or out_ratio else 1.0, GridUnitType.Star)
+
+    # --------------------------------------------------------------- API Keys panel controller
+
+    def _open_keys_panel(self) -> None:
+        self._poll_state()
+        self._base_url_text = openai_base_url()
+        self._el["KeysBaseUrlText"].Text = self._base_url_text
+        self._set_mode("keys")
+        if not self._keys_loaded or not self._keys_items:
+            self._refresh_keys_list(spin=True)
+
+    def _spin_keys_refresh_icon(self) -> None:
+        from System import TimeSpan
+        from System.Windows import Duration
+        from System.Windows.Media.Animation import CubicEase, DoubleAnimation, EasingMode
+
+        rot = self._el["KeysRefreshRotate"]
+        anim = DoubleAnimation(0.0, 360.0, Duration(TimeSpan.FromMilliseconds(520)))
+        ease = CubicEase()
+        ease.EasingMode = EasingMode.EaseInOut
+        anim.EasingFunction = ease
+        rot.BeginAnimation(rot.AngleProperty, anim)
+
+    def _show_keys_notice(self, text: str, *, tone: str = "info", duration: float = 3.2) -> None:
+        pal = self._palette()
+        if tone == "error":
+            col = pal["danger_fg"]
+        elif tone == "ok":
+            col = pal["copy_ok_fg"]
+        elif tone == "link":
+            col = pal["link_fg"]
+        else:
+            col = pal["text_muted"]
+        self._el["KeysNoticeText"].Text = text
+        self._el["KeysNoticeText"].Foreground = self._solid_brush(col)
+        self._keys_notice_until = time.monotonic() + duration if duration > 0 else 0.0
+
+    def _copy_base_url(self) -> None:
+        url_text = openai_base_url()
+        self._base_url_text = url_text
+        self._el["KeysBaseUrlText"].Text = url_text
+        try:
+            from System.Windows import Clipboard
+
+            Clipboard.SetText(url_text)
+            self._base_url_copy_until = time.monotonic() + 2.0
+            self._el["BtnCopyBaseUrl"].Content = "✓ 已复制"
+            self._show_keys_notice(f"✓ 已复制 Base URL：{url_text}", tone="ok", duration=2.6)
+            if self.mode == "expanded":
+                self._set_footer_hint(f"✓ 已复制 Base URL：{url_text}", "link")
+        except Exception as exc:
+            self._show_keys_notice(f"复制失败：{exc}", tone="error", duration=4.0)
+
+    def _copy_created_key(self) -> None:
+        if not self._active_keys_account() or not self._created_key_secret:
+            return
+        try:
+            from System.Windows import Clipboard
+
+            Clipboard.SetText(self._created_key_secret)
+            self._el["BtnCopyCreatedKey"].Content = "✓ 已复制"
+            self._show_keys_notice("✓ 已复制新建 API 密钥到剪贴板", tone="ok", duration=3.0)
+        except Exception as exc:
+            self._show_keys_notice(f"复制失败：{exc}", tone="error", duration=4.0)
+
+    def _dismiss_created_key_banner(self) -> None:
+        from System.Windows import Visibility
+
+        self._created_key_id = ""
+        self._created_key_secret = ""
+        if self._el.get("CreatedKeyTitle") is not None:
+            self._el["CreatedKeyTitle"].Text = ""
+        if self._el.get("CreatedKeyValueText") is not None:
+            self._el["CreatedKeyValueText"].Text = ""
+        if self._el.get("CreatedKeyCard") is not None:
+            self._el["CreatedKeyCard"].Visibility = Visibility.Collapsed
+        if self._el.get("BtnCopyCreatedKey") is not None:
+            self._el["BtnCopyCreatedKey"].Content = "复制密钥"
+
+    def _toggle_create_form(self, open_state: bool | None = None) -> None:
+        from System.Windows import Visibility
+
+        target = (not self._create_form_open) if open_state is None else bool(open_state)
+        self._create_form_open = target
+        self._el["CreateKeyCard"].Visibility = Visibility.Visible if target else Visibility.Collapsed
+        self._el["BtnKeysToggleCreate"].Content = "收起" if target else "+ 新建"
+        if target:
+            if self._confirm_delete_key_id:
+                self._confirm_delete_key_id = ""
+                if self._keys_loaded:
+                    self._render_keys_list()
+            self._el["TxtNewKeyName"].Text = ""
+            self._el["TxtNewKeyNameHint"].Visibility = Visibility.Visible
+            self._select_ttl("never")
+            self._el["BtnSubmitCreate"].IsEnabled = True
+            self._el["BtnSubmitCreate"].Content = "创建密钥"
+            try:
+                self.win.Activate()
+                self._el["TxtNewKeyName"].Focus()
+            except Exception:
+                pass
+
+    def _on_new_key_name_changed(self, _sender: Any, _args: Any) -> None:
+        from System.Windows import Visibility
+
+        has_text = bool(self._el["TxtNewKeyName"].Text)
+        self._el["TxtNewKeyNameHint"].Visibility = Visibility.Collapsed if has_text else Visibility.Visible
+
+    def _on_new_key_name_keydown(self, _sender: Any, args: Any) -> None:
+        from System.Windows.Input import Key
+
+        if args.Key == Key.Enter:
+            args.Handled = True
+            self._submit_create_key()
+
+    def _select_ttl(self, ttl_key: str) -> None:
+        self._selected_ttl_key = ttl_key
+        self._update_ttl_button_visuals()
+
+    def _update_ttl_button_visuals(self) -> None:
+        mapping = {
+            "never": "BtnTtlNever",
+            "7d": "BtnTtl7d",
+            "1m": "BtnTtl1m",
+            "6m": "BtnTtl6m",
+        }
+        pal = self._palette()
+        for key, btn_name in mapping.items():
+            btn = self._el.get(btn_name)
+            if btn is None:
+                continue
+            if key == self._selected_ttl_key:
+                btn.Background = self._linear_brush(pal["tint_btn_stops"])
+                btn.BorderBrush = self._linear_brush(pal["tint_btn_border"])
+                btn.Foreground = self._solid_brush(pal["tint_btn_fg"])
+            else:
+                btn.Background = self._linear_brush(pal["well_stops"], (0.1, 0.0), (0.9, 1.0))
+                btn.BorderBrush = self._linear_brush(pal["well_border_stops"])
+                btn.Foreground = self._solid_brush(pal["text_secondary"])
+
+    def _active_keys_account(self) -> bool:
+        if self._closed or self.mode != "keys":
+            return False
+        # The account may have changed between a click and the next UI tick.
+        previous = self._account_epoch
+        self._poll_state()
+        return bool(previous and previous == self._account_epoch)
+
+    def _send_worker_api(self, action: str, payload: dict[str, Any] | None = None, *, meta: dict[str, Any] | None = None) -> bool:
+        if not self._active_keys_account():
+            if self._current_status == "login_required":
+                self.manager.request_show()
+            self._show_keys_notice("请先登录并等待用量同步，再刷新密钥列表。", tone="info", duration=4.0)
+            return False
+        if self._pending_api_req is not None:
+            self._show_keys_notice("上一项操作仍在处理中，请稍候…", tone="info", duration=2.0)
+            return False
+        try:
+            req_id = self.manager.send_api_request(action, payload, account_epoch=self._account_epoch)
+        except Exception as exc:
+            self._show_keys_notice(f"发送请求失败：{exc}", tone="error", duration=4.0)
+            return False
+        self._pending_api_req = {
+            "id": req_id,
+            "action": action,
+            "started_at": time.monotonic(),
+            "meta": meta or {},
+        }
+        self._api_poll_timer.Start()
+        return True
+
+    def _refresh_keys_list(self, *, spin: bool = False, quiet: bool = False) -> None:
+        if spin:
+            self._spin_keys_refresh_icon()
+        if self._confirm_delete_key_id:
+            self._confirm_delete_key_id = ""
+            self._render_keys_list()
+        if self._send_worker_api("list_keys", meta={"quiet": quiet}):
+            self._keys_loading = True
+            if not self._keys_loaded:
+                self._el["KeysEmptyTitle"].Text = "正在加载 API 密钥…"
+                self._el["KeysEmptySub"].Text = "正在从平台读取当前账号的 API 密钥列表"
+            if not quiet:
+                self._show_keys_notice("正在同步 API 密钥列表…", tone="info", duration=0)
+        elif not self._account_epoch:
+            self._el["KeysEmptyTitle"].Text = "等待账号同步"
+            self._el["KeysEmptySub"].Text = ""
+
+    def _submit_create_key(self) -> None:
+        name = str(self._el["TxtNewKeyName"].Text or "").strip()
+        if not name:
+            self._show_keys_notice("请先输入 API 密钥名称", tone="error", duration=3.0)
+            try:
+                self._el["TxtNewKeyName"].Focus()
+            except Exception:
+                pass
+            return
+        ttl_seconds = 0
+        for key, _label, secs in KEY_TTL_OPTIONS:
+            if key == self._selected_ttl_key:
+                ttl_seconds = secs
+                break
+        if self._send_worker_api(
+            "create_key",
+            {"name": name, "expires_in": ttl_seconds, "description": ""},
+            meta={"name": name},
+        ):
+            self._el["BtnSubmitCreate"].IsEnabled = False
+            self._el["BtnSubmitCreate"].Content = "创建中…"
+            self._show_keys_notice(f"正在创建密钥「{name}」…", tone="link", duration=0)
+
+    def _request_reveal_and_copy(self, key_id: str, key_name: str, btn: Any) -> None:
+        if self._confirm_delete_key_id:
+            self._confirm_delete_key_id = ""
+            self._render_keys_list()
+            btn = self._key_copy_buttons.get(key_id, btn)
+        if self._send_worker_api("reveal_key", {"id": key_id}, meta={"id": key_id, "name": key_name, "btn": btn}):
+            try:
+                btn.IsEnabled = False
+                btn.Content = "获取中"
+            except Exception:
+                pass
+            self._show_keys_notice(f"正在获取「{key_name}」完整密钥…", tone="link", duration=0)
+
+    def _arm_delete_key(self, key_id: str, key_name: str) -> None:
+        if self._pending_api_req is not None:
+            self._show_keys_notice("上一项操作仍在处理中，请稍候…", tone="info", duration=2.0)
+            return
+        self._confirm_delete_key_id = key_id
+        self._render_keys_list()
+        self._show_keys_notice(f"确认删除「{key_name}」？请确认或按 Esc 取消", tone="error", duration=0)
+
+    def _cancel_delete_confirm(self) -> None:
+        if not self._confirm_delete_key_id:
+            return
+        self._confirm_delete_key_id = ""
+        self._render_keys_list()
+        self._show_keys_notice("已取消删除操作", tone="info", duration=2.0)
+
+    def _confirm_delete_key(self, key_id: str, key_name: str) -> None:
+        if not key_id or self._confirm_delete_key_id != key_id:
+            return
+        if self._send_worker_api("delete_key", {"id": key_id}, meta={"id": key_id, "name": key_name}):
+            self._confirm_delete_key_id = ""
+            self._deleting_key_id = key_id
+            self._render_keys_list()
+            self._show_keys_notice(f"正在删除密钥「{key_name}」…", tone="error", duration=0)
+
+    def _on_api_poll_tick(self, _sender: Any, _args: Any) -> None:
+        req = self._pending_api_req
+        if req is None or self._closed:
+            self._api_poll_timer.Stop()
+            return
+        resp = self.manager.poll_api_response(req["id"])
+        if resp is None:
+            if time.monotonic() - float(req["started_at"]) >= 26.0:
+                self.manager.cancel_api_request(req["id"])
+                self._pending_api_req = None
+                self._api_poll_timer.Stop()
+                self._handle_api_result(
+                    req["action"],
+                    req["meta"],
+                    {"ok": False, "error": "请求超时，请先刷新密钥列表确认结果。"},
+                )
+            return
+        self._pending_api_req = None
+        self._api_poll_timer.Stop()
+        if not self._active_keys_account():
+            return
+        self._handle_api_result(req["action"], req["meta"], resp)
+
+    def _handle_api_result(self, action: str, meta: dict[str, Any], resp: dict[str, Any]) -> None:
+        from System.Windows import Visibility
+
+        ok = bool(resp.get("ok"))
+        data = resp.get("data") if isinstance(resp.get("data"), dict) else {}
+        err = str(resp.get("error") or "操作失败，请稍后重试。")
+
+        if action == "list_keys":
+            self._keys_loading = False
+            quiet = bool(meta.get("quiet"))
+            if ok:
+                items = data.get("items")
+                self._keys_items = items if isinstance(items, list) else []
+                self._keys_loaded = True
+                self._render_keys_list()
+                if not quiet:
+                    self._show_keys_notice(
+                        f"已同步 {len(self._keys_items)} 个 API 密钥" if self._keys_items else "当前暂无 API 密钥，可点击右上角「+ 新建」",
+                        tone="info",
+                        duration=3.0,
+                    )
+            else:
+                self._el["KeysEmptyTitle"].Text = "读取 API 密钥失败"
+                self._el["KeysEmptySub"].Text = err
+                self._el["KeysEmptyBox"].Visibility = Visibility.Visible if not self._keys_items else Visibility.Collapsed
+                if not quiet:
+                    self._show_keys_notice(err, tone="error", duration=5.0)
+        elif action == "create_key":
+            self._el["BtnSubmitCreate"].IsEnabled = True
+            self._el["BtnSubmitCreate"].Content = "创建密钥"
+            if ok and data.get("value"):
+                secret = str(data.get("value") or "")
+                created_name = str(data.get("name") or meta.get("name") or "新密钥")
+                self._created_key_id = str(data.get("id") or "")
+                self._created_key_secret = secret
+                self._toggle_create_form(False)
+                self._el["CreatedKeyTitle"].Text = f"✓ 已创建「{created_name}」· 请立即保存"
+                self._el["CreatedKeyValueText"].Text = "••••••••"
+                self._el["BtnCopyCreatedKey"].Content = "复制密钥"
+                self._el["CreatedKeyCard"].Visibility = Visibility.Visible
+                self._show_keys_notice("✓ 密钥已创建，请在离开前复制保存", tone="ok", duration=4.5)
+                # Refresh list quietly right after creation so the new key appears below
+                self._refresh_keys_list(spin=False, quiet=True)
+            else:
+                self._show_keys_notice(err, tone="error", duration=5.0)
+        elif action == "reveal_key":
+            btn = meta.get("btn")
+            key_name = str(meta.get("name") or "密钥")
+            if ok and data.get("value"):
+                secret = str(data.get("value") or "")
+                try:
+                    from System.Windows import Clipboard
+
+                    Clipboard.SetText(secret)
+                    if btn is not None:
+                        btn.IsEnabled = True
+                        btn.Content = "✓ 已复制"
+                    self._show_keys_notice(f"✓ 已复制「{key_name}」完整密钥到剪贴板", tone="ok", duration=3.0)
+                except Exception as exc:
+                    if btn is not None:
+                        btn.IsEnabled = True
+                        btn.Content = "复制"
+                    self._show_keys_notice(f"写入剪贴板失败：{exc}", tone="error", duration=4.0)
+            else:
+                if btn is not None:
+                    btn.IsEnabled = True
+                    btn.Content = "复制"
+                self._show_keys_notice(err, tone="error", duration=4.5)
+        elif action == "delete_key":
+            key_id = str(meta.get("id") or "")
+            key_name = str(meta.get("name") or "密钥")
+            status_code = int(resp.get("status") or 0)
+            self._deleting_key_id = ""
+            if ok:
+                self._keys_items = [item for item in self._keys_items if str(item.get("id") or "") != key_id]
+                if self._created_key_id and self._created_key_id == key_id:
+                    self._dismiss_created_key_banner()
+                self._render_keys_list()
+                self._show_keys_notice(f"✓ 已删除密钥「{key_name}」", tone="ok", duration=3.6)
+                self._refresh_keys_list(spin=False, quiet=True)
+            else:
+                if status_code == 404:
+                    self._keys_items = [item for item in self._keys_items if str(item.get("id") or "") != key_id]
+                    if self._created_key_id and self._created_key_id == key_id:
+                        self._dismiss_created_key_banner()
+                self._render_keys_list()
+                self._show_keys_notice(err, tone="error", duration=4.5)
+                if status_code == 404:
+                    self._refresh_keys_list(spin=False, quiet=True)
+
+    @staticmethod
+    def _format_key_expiry(expires_at: str | None) -> str:
+        if not expires_at:
+            return "永不过期"
+        raw = str(expires_at).strip()
+        try:
+            dt_str = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
+            from datetime import datetime
+
+            moment = datetime.fromisoformat(dt_str)
+            now = datetime.now(moment.tzinfo)
+            date_label = moment.strftime("%Y-%m-%d")
+            if moment < now:
+                return f"已过期 ({date_label})"
+            return f"至 {date_label}"
+        except ValueError:
+            return raw[:10]
+
+    def _render_keys_list(self) -> None:
+        from System.Windows import (
+            CornerRadius,
+            FontWeights,
+            GridLength,
+            GridUnitType,
+            HorizontalAlignment,
+            TextTrimming,
+            Thickness,
+            VerticalAlignment,
+            Visibility,
+        )
+        from System.Windows.Controls import Border, Button, ColumnDefinition, Grid, Orientation, StackPanel, TextBlock
+
+        stack = self._el["KeysListStack"]
+        stack.Children.Clear()
+        self._key_copy_buttons.clear()
+
+        count = len(self._keys_items)
+        self._el["KeysTitleText"].Text = f"API 密钥 ({count})" if count > 0 else "API 密钥"
+
+        if count == 0:
+            self._el["KeysEmptyTitle"].Text = "当前还没有 API 密钥"
+            self._el["KeysEmptySub"].Text = "点击右上角「+ 新建」即可立即创建推理密钥"
+            self._el["KeysEmptyBox"].Visibility = Visibility.Visible
+            return
+
+        self._el["KeysEmptyBox"].Visibility = Visibility.Collapsed
+        res = self.win.Resources
+        ui_font = res["UiFont"]
+        mono_font = res["MonoFont"]
+        mini_btn_style = res["MiniPillBtn"]
+        mini_danger_style = res["MiniDangerPillBtn"]
+        del_icon_style = res["KeyDeleteBtn"]
+
+        for item in self._keys_items:
+            key_id = str(item.get("id") or "")
+            name = str(item.get("name") or "未命名密钥")
+            masked = str(item.get("masked_value") or "")
+            if masked:
+                masked = "••••" + (masked[-4:] if len(masked) > 8 else "")
+            can_reveal = item.get("can_reveal") is True
+            reqs = item.get("requests")
+            toks = item.get("total_tokens")
+            exp_text = self._format_key_expiry(item.get("expires_at"))
+            is_confirming = bool(key_id and key_id == self._confirm_delete_key_id)
+            is_deleting = bool(key_id and key_id == self._deleting_key_id)
+
+            card = Border()
+            card.CornerRadius = CornerRadius(12)
+            card.SetResourceReference(Border.BackgroundProperty, "GlassWellFill")
+            card.SetResourceReference(
+                Border.BorderBrushProperty,
+                "GlassDangerCardBorder" if (is_confirming or is_deleting) else "GlassWellBorder",
+            )
+            card.BorderThickness = Thickness(1)
+            card.Padding = Thickness(10, 8, 10, 8)
+            card.Margin = Thickness(0, 0, 0, 7)
+
+            outer = StackPanel()
+
+            top_row = Grid()
+            c0 = ColumnDefinition()
+            c0.Width = GridLength(1.0, GridUnitType.Star)
+            c1 = ColumnDefinition()
+            c1.Width = GridLength.Auto
+            top_row.ColumnDefinitions.Add(c0)
+            top_row.ColumnDefinitions.Add(c1)
+
+            left_stack = StackPanel()
+            left_stack.Orientation = Orientation.Horizontal
+            left_stack.VerticalAlignment = VerticalAlignment.Center
+            left_stack.Margin = Thickness(0, 0, 8, 0)
+
+            name_tb = TextBlock()
+            name_tb.Text = name
+            name_tb.FontFamily = ui_font
+            name_tb.FontSize = 12.2
+            name_tb.FontWeight = FontWeights.SemiBold
+            name_tb.TextTrimming = TextTrimming.CharacterEllipsis
+            name_tb.MaxWidth = 112.0 if is_confirming else 132.0
+            name_tb.VerticalAlignment = VerticalAlignment.Center
+            name_tb.SetResourceReference(TextBlock.ForegroundProperty, "GlassTextPrimary")
+            left_stack.Children.Add(name_tb)
+
+            if masked and not is_confirming:
+                badge = Border()
+                badge.CornerRadius = CornerRadius(5)
+                badge.Padding = Thickness(5, 1.5, 5, 1.5)
+                badge.Margin = Thickness(6, 0, 0, 0)
+                badge.VerticalAlignment = VerticalAlignment.Center
+                badge.SetResourceReference(Border.BackgroundProperty, "GlassCodeBg")
+                mask_tb = TextBlock()
+                mask_tb.Text = masked
+                mask_tb.FontFamily = mono_font
+                mask_tb.FontSize = 10.2
+                mask_tb.SetResourceReference(TextBlock.ForegroundProperty, "GlassTextSecondary")
+                badge.Child = mask_tb
+                left_stack.Children.Add(badge)
+
+            Grid.SetColumn(left_stack, 0)
+            top_row.Children.Add(left_stack)
+
+            actions_stack = StackPanel()
+            actions_stack.Orientation = Orientation.Horizontal
+            actions_stack.VerticalAlignment = VerticalAlignment.Center
+
+            if is_deleting:
+                busy_btn = Button()
+                busy_btn.Style = mini_danger_style
+                busy_btn.Padding = Thickness(8, 2.5, 8, 2.5)
+                busy_btn.Content = "删除中…"
+                busy_btn.IsEnabled = False
+                actions_stack.Children.Add(busy_btn)
+            elif is_confirming:
+                confirm_btn = Button()
+                confirm_btn.Style = mini_danger_style
+                confirm_btn.Padding = Thickness(8, 2.5, 8, 2.5)
+                confirm_btn.Margin = Thickness(0, 0, 5, 0)
+                confirm_btn.Content = "确认删除"
+                confirm_btn.Click += (
+                    lambda _s, _e, _kid=key_id, _kname=name: self._confirm_delete_key(_kid, _kname)
+                )
+                actions_stack.Children.Add(confirm_btn)
+
+                cancel_btn = Button()
+                cancel_btn.Style = mini_btn_style
+                cancel_btn.Padding = Thickness(8, 2.5, 8, 2.5)
+                cancel_btn.Content = "取消"
+                cancel_btn.Click += lambda _s, _e: self._cancel_delete_confirm()
+                actions_stack.Children.Add(cancel_btn)
+            else:
+                copy_btn = Button()
+                copy_btn.Style = mini_btn_style
+                copy_btn.Padding = Thickness(8, 2.5, 8, 2.5)
+                copy_btn.VerticalAlignment = VerticalAlignment.Center
+                if can_reveal:
+                    copy_btn.Content = "复制"
+                    copy_btn.Click += (
+                        lambda _s, _e, _kid=key_id, _kname=name, _b=copy_btn: self._request_reveal_and_copy(
+                            _kid, _kname, _b
+                        )
+                    )
+                else:
+                    copy_btn.Content = "不可查"
+                    copy_btn.IsEnabled = False
+                actions_stack.Children.Add(copy_btn)
+                self._key_copy_buttons[key_id] = copy_btn
+
+                if key_id:
+                    del_btn = Button()
+                    del_btn.Style = del_icon_style
+                    del_btn.Margin = Thickness(5, 0, 0, 0)
+                    del_btn.VerticalAlignment = VerticalAlignment.Center
+                    del_btn.ToolTip = f"删除密钥「{name}」"
+                    del_btn.Click += (
+                        lambda _s, _e, _kid=key_id, _kname=name: self._arm_delete_key(_kid, _kname)
+                    )
+                    actions_stack.Children.Add(del_btn)
+
+            Grid.SetColumn(actions_stack, 1)
+            top_row.Children.Add(actions_stack)
+
+            outer.Children.Add(top_row)
+
+            sub_tb = TextBlock()
+            sub_tb.FontFamily = ui_font
+            sub_tb.FontSize = 10.6
+            sub_tb.Margin = Thickness(0, 4, 0, 0)
+            sub_tb.TextTrimming = TextTrimming.CharacterEllipsis
+            sub_tb.HorizontalAlignment = HorizontalAlignment.Left
+            if is_confirming:
+                sub_tb.Text = "删除后不可恢复，使用此密钥的客户端将立即失效"
+                sub_tb.SetResourceReference(TextBlock.ForegroundProperty, "GlassDangerFg")
+            else:
+                meta_parts: list[str] = []
+                if reqs is not None:
+                    meta_parts.append(f"{int(reqs):,} 次请求")
+                if toks is not None:
+                    meta_parts.append(f"{self._format_amount(int(toks))} Token")
+                meta_parts.append(exp_text)
+                sub_tb.Text = " · ".join(meta_parts)
+                sub_tb.SetResourceReference(TextBlock.ForegroundProperty, "GlassTextMuted")
+            outer.Children.Add(sub_tb)
+
+            card.Child = outer
+            stack.Children.Add(card)
+
     def _copy_exact_tokens(self) -> None:
         if not self._has_data:
             return
@@ -3586,6 +4883,7 @@ class WpfDynamicIslandApp:
     def _update_pin_button_visual(self) -> None:
         pal = self._palette()
         btn = self._el["BtnPin"]
+        btn.ToolTip = "取消固定，移开后收起" if self.pinned else "固定展开，移开后保持显示"
         path = self._el["PinIconPath"]
         if self.pinned:
             btn.Background = self._solid_brush(pal["pin_active_bg"])
@@ -3650,8 +4948,36 @@ class WpfDynamicIslandApp:
         except Exception as exc:
             self._local_error = f"无法启动平台同步进程：{exc}"
 
+    def _reset_keys_cache(self) -> None:
+        from System.Windows import Visibility
+
+        self._keys_items = []
+        self._keys_loaded = False
+        self._keys_loading = False
+        self._confirm_delete_key_id = ""
+        self._deleting_key_id = ""
+        self._key_copy_buttons.clear()
+        if self._pending_api_req is not None:
+            self.manager.cancel_api_request(self._pending_api_req["id"])
+            self._pending_api_req = None
+        if self._api_poll_timer is not None:
+            self._api_poll_timer.Stop()
+        self._dismiss_created_key_banner()
+        if self._closed:
+            return
+        self._toggle_create_form(False)
+        self._el["TxtNewKeyName"].Clear()
+        self._el["KeysListStack"].Children.Clear()
+        self._el["KeysTitleText"].Text = "API 密钥"
+        self._el["KeysEmptyBox"].Visibility = Visibility.Visible
+        self._el["KeysEmptyTitle"].Text = "请刷新密钥列表" if self._account_epoch else "等待账号同步"
+        self._el["KeysEmptySub"].Text = ""
+        self._show_keys_notice("", duration=0)
+
     def _reconnect(self) -> None:
+        self._account_epoch = ""
         self._reset_usage_baseline()
+        self._reset_keys_cache()
         self.manager.stop()
         self._start_worker()
         self._poll_state(force=True)
@@ -3664,7 +4990,10 @@ class WpfDynamicIslandApp:
             self.manager.request_refresh()
 
     def _relogin(self) -> None:
+        self._relogin_epoch = str(self._last_worker_state.get("account_epoch") or self._relogin_epoch)
+        self._account_epoch = ""
         self._reset_usage_baseline()
+        self._reset_keys_cache()
         if not self.manager.running():
             self._reconnect()
         else:
@@ -3715,9 +5044,27 @@ class WpfDynamicIslandApp:
             self._copy_feedback_until = 0.0
             if self._has_data:
                 self._render_displayed_tokens(self._current_used)
+        if self._base_url_copy_until > 0 and now >= self._base_url_copy_until:
+            self._base_url_copy_until = 0.0
+            self._el["BtnCopyBaseUrl"].Content = "复制"
+        if self._keys_notice_until > 0 and now >= self._keys_notice_until:
+            self._keys_notice_until = 0.0
+            self._el["KeysNoticeText"].Text = "点击「复制」获取完整密钥，点击右侧图标可删除"
+            self._el["KeysNoticeText"].Foreground = self._solid_brush(pal["text_muted"])
 
         status, message, data, fresh, _running = self._snapshot()
-        if not fresh:
+        epoch = str(self._last_worker_state.get("account_epoch") or "")
+        # Until the worker acknowledges re-login, the previous snapshot may still be fresh.
+        if _running and epoch and epoch == self._relogin_epoch:
+            status, message, data, fresh = "login_required", "正在切换账号…", None, False
+        elif epoch:
+            self._relogin_epoch = ""
+        account = epoch if fresh and status == "logged_in" and _running else ""
+        if account != self._account_epoch:
+            self._account_epoch = account
+            self._reset_keys_cache()
+            self._reset_usage_baseline()
+        elif not fresh:
             self._reset_usage_baseline()
         self._current_status = status
         self._current_fresh = fresh
@@ -3728,10 +5075,14 @@ class WpfDynamicIslandApp:
             message,
             fresh,
             last_sync,
+            account,
             data.get("daily_token_used") if data else None,
             data.get("daily_token_limit") if data else None,
             data.get("daily_request_used") if data else None,
             data.get("monthly_token_used") if data else None,
+            data.get("daily_input_tokens") if data else None,
+            data.get("daily_output_tokens") if data else None,
+            data.get("daily_cached_input_tokens") if data else None,
             data.get("unlimited") if data else None,
             data.get("display_name") if data else None,
             data.get("usage_day") if data else None,
@@ -3782,6 +5133,12 @@ class WpfDynamicIslandApp:
 
         st_short = STATUS_LABELS.get(status, "同步中")
         self._el["SettingsStatusText"].Text = f"● {st_short}"
+        self._el["KeysStatusText"].Text = f"● {st_short}"
+        self._el["BtnKeysToggleCreate"].IsEnabled = bool(account)
+        resolved_base = openai_base_url()
+        if resolved_base != self._base_url_text:
+            self._base_url_text = resolved_base
+            self._el["KeysBaseUrlText"].Text = resolved_base
 
         indeterminate = status in ("starting", "login_required") and not has_data
         self._set_indeterminate_ring(indeterminate)
@@ -3817,6 +5174,12 @@ class WpfDynamicIslandApp:
                 self._roll_timer.Stop()
                 self._render_displayed_tokens(used)
 
+            self._render_io_breakdown(
+                data.get("daily_input_tokens"),
+                data.get("daily_output_tokens"),
+                data.get("daily_cached_input_tokens"),
+            )
+
             if unlimited or display_limit is None or display_limit <= 0:
                 self._el["CompactBadgeText"].Text = "延迟" if status == "stale" else "不限量"
                 self._el["BigRingText"].Text = "∞"
@@ -3845,6 +5208,7 @@ class WpfDynamicIslandApp:
         else:
             self._roll_active = False
             self._roll_timer.Stop()
+            self._render_io_breakdown(None, None, None)
             self._el["DataBody"].Visibility = Visibility.Collapsed
             self._el["EmptyBody"].Visibility = Visibility.Visible
             self._el["HeaderSubRun"].Text = "  今日用量"
@@ -3932,12 +5296,14 @@ class WpfDynamicIslandApp:
         if self._closed:
             return
         self._closed = True
+        self._reset_keys_cache()
         for timer in (
             self._hover_expand_timer,
             self._hover_collapse_timer,
             self._pulse_end_timer,
             self._roll_timer,
             self._poll_timer,
+            self._api_poll_timer,
         ):
             try:
                 if timer is not None:

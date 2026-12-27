@@ -530,6 +530,21 @@ class _ProxyRequestHandler(BaseHTTPRequestHandler):
             client_alive = False
         self.close_connection = True
 
+        recorded = False
+
+        def record_once() -> None:
+            nonlocal recorded
+            if recorded:
+                return
+            recorded = True
+            usage = None
+            if inference:
+                try:
+                    usage = parser.finish()
+                except Exception:
+                    usage = None
+            self._record_if_needed(inference=inference, status=response.status, usage=usage)
+
         try:
             while True:
                 try:
@@ -551,6 +566,9 @@ class _ProxyRequestHandler(BaseHTTPRequestHandler):
                         self.wfile.flush()
                     except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                         client_alive = False
+            # Persist usage before signalling EOF to the client so immediate
+            # post-request ledger reads observe the completed accounting.
+            record_once()
             if client_alive:
                 try:
                     self.wfile.write(b"0\r\n\r\n")
@@ -558,10 +576,4 @@ class _ProxyRequestHandler(BaseHTTPRequestHandler):
                 except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                     client_alive = False
         finally:
-            usage = None
-            if inference:
-                try:
-                    usage = parser.finish()
-                except Exception:
-                    usage = None
-            self._record_if_needed(inference=inference, status=response.status, usage=usage)
+            record_once()

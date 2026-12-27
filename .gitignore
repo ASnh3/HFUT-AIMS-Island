@@ -1,6 +1,8 @@
 # PyInstaller output and Python caches
 /build/
 /dist/
+*.exe
+HFUT-AIMS-Island*-source.zip
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -24,7 +26,9 @@ Desktop.ini
 # Local data when AIMS_WIDGET_DATA_DIR is inside the checkout
 platform.json
 webview2_profile/
+*.WebView2/
 web_session_state.json
+web_api_*.json
 web_*.signal
 ui_prefs.json
 config.json

@@ -25,9 +25,10 @@ from .dynamic_island import (
     RenderResult,
     get_top_hwnd,
 )
+from .platform_config import openai_base_url, platform_url
 from .storage import _atomic_write_json, data_dir
 from .sync_status import sync_snapshot
-from .web_session import WebSessionManager, platform_url
+from .web_session import WebSessionManager
 
 
 BG = "#08090C"
@@ -45,6 +46,7 @@ FONT = "Microsoft YaHei UI"
 DEFAULT_TOP_MARGIN = 10.0
 HOVER_EXPAND_DELAY = 0.13
 HOVER_COLLAPSE_DELAY = 0.34
+TOOLTIP_DELAY = 0.35
 PULSE_DURATION = 3.6
 DRAG_THRESHOLD_PX = 5
 
@@ -255,6 +257,7 @@ class AccountUsageApp:
         self._hover_entered_at: float | None = None
         self._hover_left_at: float | None = None
         self._hover_id: str | None = None
+        self._tooltip_at: float | None = None
         self._menu_open = False
 
         # Live Activity delta pulse state
@@ -501,6 +504,10 @@ class AccountUsageApp:
             vm.used_compact = format_compact(used)
             vm.used_exact = f"{used:,}"
             vm.requests_text = f"{requests:,} 次"
+            in_tok = data.get("daily_input_tokens")
+            out_tok = data.get("daily_output_tokens")
+            if in_tok is not None or out_tok is not None:
+                vm.io_hint = f"入 {format_amount(in_tok or 0)} / 出 {format_amount(out_tok or 0)}"
             vm.display_name = display_name
             vm.unlimited = display_limit is None or display_limit <= 0
             if monthly_used > 0:
@@ -552,6 +559,7 @@ class AccountUsageApp:
             self._vm.used_exact,
             self._vm.limit_exact,
             self._vm.requests_text,
+            self._vm.io_hint,
             self._vm.monthly_hint,
             self._vm.last_sync_text,
             self._vm.fresh,
@@ -564,6 +572,7 @@ class AccountUsageApp:
             vm.used_exact,
             vm.limit_exact,
             vm.requests_text,
+            vm.io_hint,
             vm.monthly_hint,
             vm.last_sync_text,
             vm.fresh,
@@ -607,11 +616,15 @@ class AccountUsageApp:
         new_hit = self._hit_test(lx, ly) if inside else None
         if new_hit != self._hover_id:
             self._hover_id = new_hit
+            self._tooltip_at = now + TOOLTIP_DELAY if self.mode == "expanded" and new_hit else None
             self._dirty = True
             try:
                 self.root.configure(cursor="hand2" if new_hit else "")
             except tk.TclError:
                 pass
+
+        if self._tooltip_at is not None and now >= self._tooltip_at and not self._vm.show_tooltip:
+            self._dirty = True
 
         if inside:
             self._hover_left_at = None
@@ -647,6 +660,7 @@ class AccountUsageApp:
         if new_mode != "compact":
             self._hover_peek = False
         self._hover_id = None
+        self._tooltip_at = None
         self._dirty = True
 
     # --------------------------------------------------------------- mouse & key events
@@ -665,6 +679,8 @@ class AccountUsageApp:
         if not self._is_point_in_island(lx, ly, slop=2.0 * self._scale):
             return
         self._mouse_down = True
+        self._tooltip_at = None
+        self._dirty = True
         self._dragging = False
         self._press_cursor = (cx, cy)
         self._press_anchor = (self._anchor_cx, self._anchor_top)
@@ -863,6 +879,7 @@ class AccountUsageApp:
             command=self._toggle_pin_from_menu,
         )
         menu.add_command(label="立即刷新用量", command=self._manual_refresh)
+        menu.add_command(label="复制 API 接入地址 (Base URL)", command=self._copy_base_url_tk)
         menu.add_command(label="显示平台登录窗口", command=lambda: self.manager.request_show() if self.manager.running() else self._reconnect())
         menu.add_command(label="重新登录平台", command=self._relogin)
         menu.add_separator()
@@ -871,6 +888,8 @@ class AccountUsageApp:
         menu.add_separator()
         menu.add_command(label="退出 AIMS 灵动岛", command=self.close)
 
+        self._tooltip_at = None
+        self._dirty = True
         self._menu_open = True
         try:
             menu.tk_popup(cx, cy)
@@ -881,6 +900,16 @@ class AccountUsageApp:
                 pass
             self._menu_open = False
             self._hover_left_at = time.monotonic()
+
+    def _copy_base_url_tk(self) -> None:
+        try:
+            url_text = openai_base_url()
+            self.root.clipboard_clear()
+            self.root.clipboard_append(url_text)
+            self.root.update()
+            self._show_settings_notice(f"已复制 Base URL：{url_text}", error=False)
+        except Exception:
+            pass
 
     def _toggle_pin_from_menu(self) -> None:
         self.pinned = not self.pinned
@@ -911,6 +940,7 @@ class AccountUsageApp:
         self._vm.mode = self.mode
         self._vm.pinned = self.pinned
         self._vm.hover_id = self._hover_id
+        self._vm.show_tooltip = self._tooltip_at is not None and now >= self._tooltip_at and not self._mouse_down
         self._vm.pulse_active = pulse_active
         self._vm.delta_text = self._pulse_delta_text if pulse_active else ""
         self._vm.topmost = bool(self.prefs.get("topmost", True))

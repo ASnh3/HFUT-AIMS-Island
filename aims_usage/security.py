@@ -1,4 +1,4 @@
-"""Windows DPAPI helpers used to protect the stored API key."""
+"""Windows DPAPI helpers for per-user credentials and worker responses."""
 
 from __future__ import annotations
 

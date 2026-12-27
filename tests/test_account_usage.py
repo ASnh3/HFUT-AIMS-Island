@@ -28,7 +28,16 @@ from aims_usage.dynamic_island import (
     IslandRenderer,
     IslandViewModel,
 )
-from aims_usage.web_session import normalize_quota_payload
+from aims_usage.platform_config import openai_base_url, valid_platform_url
+from aims_usage.sync_status import sync_snapshot
+from aims_usage.web_session import (
+    WebSessionManager,
+    build_create_api_key_payload,
+    normalize_api_keys_payload,
+    normalize_breakdown_payload,
+    normalize_quota_payload,
+    validate_api_key_id,
+)
 
 
 class AccountUsageTests(unittest.TestCase):
@@ -63,6 +72,177 @@ class AccountUsageTests(unittest.TestCase):
         self.assertIsNone(normalize_quota_payload({"code": 401, "message": "Unauthorized"}))
         self.assertIsNone(normalize_quota_payload("<!DOCTYPE html>"))
         self.assertIsNone(normalize_quota_payload(None))
+
+    def test_normalize_breakdown_payload_variants(self):
+        self.assertEqual(
+            normalize_breakdown_payload(
+                {
+                    "summary": {
+                        "input_tokens": 12_500_000,
+                        "output_tokens": 345_678,
+                        "cached_input_tokens": 1_200_000,
+                    }
+                }
+            ),
+            {
+                "daily_input_tokens": 12_500_000,
+                "daily_output_tokens": 345_678,
+                "daily_cached_input_tokens": 1_200_000,
+            },
+        )
+        self.assertEqual(
+            normalize_breakdown_payload(
+                {
+                    "items": [
+                        {"input_tokens": 100, "output_tokens": 25},
+                        {"input_tokens": 50, "output_tokens": 15, "cached_input_tokens": 10},
+                    ]
+                }
+            ),
+            {
+                "daily_input_tokens": 150,
+                "daily_output_tokens": 40,
+                "daily_cached_input_tokens": 10,
+            },
+        )
+        self.assertEqual(
+            normalize_breakdown_payload({"items": []}),
+            {
+                "daily_input_tokens": 0,
+                "daily_output_tokens": 0,
+                "daily_cached_input_tokens": 0,
+            },
+        )
+        self.assertIsNone(normalize_breakdown_payload({"code": 401}))
+
+    def test_normalize_api_keys_payload_and_metrics_merge(self):
+        items = normalize_api_keys_payload(
+            {
+                "items": [
+                    {
+                        "id": 7,
+                        "name": "hfut",
+                        "masked_value": "sk-71d5***",
+                        "can_reveal": True,
+                        "expires_at": None,
+                        "scope": ["inference"],
+                    },
+                    {
+                        "id": 8,
+                        "name": "readonly",
+                        "masked_value": "sk-abcd***",
+                        "can_reveal": False,
+                        "expires_at": "2027-01-31T00:00:00Z",
+                    },
+                ]
+            },
+            metrics_payload=[
+                {"api_key_id": 7, "request_count": 205, "total_tokens": 25_800_000}
+            ],
+        )
+        self.assertEqual(len(items), 2)
+        self.assertEqual(items[0]["name"], "hfut")
+        self.assertEqual(items[0]["requests"], 205)
+        self.assertEqual(items[0]["total_tokens"], 25_800_000)
+        self.assertTrue(items[0]["can_reveal"])
+        self.assertFalse(items[1]["can_reveal"])
+        self.assertEqual(items[1]["expires_at"], "2027-01-31T00:00:00Z")
+
+    def test_build_create_api_key_payload_validation(self):
+        payload = build_create_api_key_payload(name="  Cursor  ", expires_in_seconds=7 * 86400)
+        self.assertEqual(payload["name"], "Cursor")
+        self.assertEqual(payload["scope"], ["inference"])
+        self.assertEqual(payload["expires_in"], 7 * 86400)
+        self.assertEqual(payload["allowed_model_names"], [])
+        self.assertEqual(payload["model_payment_priority"], "personal_first")
+        with self.assertRaises(ValueError):
+            build_create_api_key_payload(name="   ")
+
+    def test_openai_base_url_and_platform_validation(self):
+        self.assertTrue(valid_platform_url("http://aims.example.edu/"))
+        self.assertFalse(valid_platform_url("ftp://example.com"))
+        self.assertEqual(openai_base_url("http://aims.example.edu/"), "http://aims.example.edu/v1")
+        self.assertEqual(openai_base_url("http://aims.example.edu/v1"), "http://aims.example.edu/v1")
+        self.assertEqual(
+            openai_base_url("https://webvpn.example.edu/http/abc123/#/research/models"),
+            "https://webvpn.example.edu/http/abc123/v1",
+        )
+
+    def test_validate_api_key_id_and_delete_ipc(self):
+        self.assertEqual(validate_api_key_id(42), "42")
+        self.assertEqual(validate_api_key_id("  key_abc-123  "), "key_abc-123")
+        for bad in ("", "   ", None, "../1", "7/reveal", "id?x=1", "a b"):
+            with self.assertRaises(ValueError):
+                validate_api_key_id(bad)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            mgr = WebSessionManager(Path(tmp))
+            with mock.patch.object(mgr, "running", return_value=True):
+                req_id = mgr.send_api_request("delete_key", {"id": "42"})
+                req_data = json.loads(mgr.api_request_path.read_text(encoding="utf-8"))
+                self.assertEqual(req_data["id"], req_id)
+                self.assertEqual(req_data["action"], "delete_key")
+                self.assertEqual(req_data["payload"], {"id": "42"})
+                mgr.api_response_path.write_text(
+                    json.dumps({"id": req_id, "action": "delete_key", "ok": True, "status": 204, "data": {"id": "42"}}),
+                    encoding="utf-8",
+                )
+                resp = mgr.poll_api_response(req_id)
+                self.assertIsNotNone(resp)
+                self.assertTrue(resp["ok"])
+                self.assertEqual(resp["status"], 204)
+                self.assertFalse(mgr.api_response_path.exists())
+
+    def test_api_ipc_request_and_burn_after_read_response(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mgr = WebSessionManager(Path(tmp))
+            with mock.patch.object(mgr, "running", return_value=True):
+                req_id = mgr.send_api_request("create_key", {"name": "demo", "expires_in": 0})
+                req_data = json.loads(mgr.api_request_path.read_text(encoding="utf-8"))
+                self.assertEqual(req_data["id"], req_id)
+                self.assertEqual(req_data["action"], "create_key")
+                mgr.api_response_path.write_text(
+                    json.dumps({"id": req_id, "ok": True, "data": {"value": "sk-secret-once"}}),
+                    encoding="utf-8",
+                )
+                resp = mgr.poll_api_response(req_id)
+                self.assertIsNotNone(resp)
+                self.assertEqual(resp["data"]["value"], "sk-secret-once")
+                # Secret response must be removed from disk immediately after reading.
+                self.assertFalse(mgr.api_response_path.exists())
+
+    def test_sync_snapshot_freshness_and_no_data(self):
+        st, _msg, data, fresh, running = sync_snapshot(
+            {
+                "status": "logged_in",
+                "heartbeat_at": "2026-12-27T00:00:00+08:00",
+                "last_success_at": "2026-12-27T00:00:00+08:00",
+                "data": {"daily_token_used": 0},
+            },
+            running=True,
+            preview=False,
+            local_error="",
+            age_seconds=lambda _v: 2.0,
+        )
+        self.assertEqual(st, "logged_in")
+        self.assertTrue(fresh)
+        self.assertTrue(running)
+        self.assertEqual(data["daily_token_used"], 0)
+
+        st_stale, _m2, _d2, fresh2, _r2 = sync_snapshot(
+            {
+                "status": "logged_in",
+                "heartbeat_at": "2026-12-27T00:00:00+08:00",
+                "last_success_at": "2026-12-27T00:00:00+08:00",
+                "data": {"daily_token_used": 100},
+            },
+            running=True,
+            preview=False,
+            local_error="",
+            age_seconds=lambda _v: 35.0,
+        )
+        self.assertEqual(st_stale, "stale")
+        self.assertFalse(fresh2)
 
     def test_display_formats_match_platform_style(self):
         self.assertEqual(format_compact(13_927_500), "1,392.75 万")
@@ -252,6 +432,17 @@ class DynamicIslandTests(unittest.TestCase):
                 self.assertIsNotNone(win.FindName("RimStrokeLayer"))
                 self.assertIsNotNone(win.FindName("CursorSheenBrush"))
                 self.assertIsNotNone(win.FindName("ThemeSegThumbX"))
+                self.assertIsNotNone(win.FindName("IoSplitBorder"))
+                self.assertIsNotNone(win.FindName("IoInputNum"))
+                self.assertIsNotNone(win.FindName("IoOutputNum"))
+                self.assertIsNotNone(win.FindName("BtnKeys"))
+                self.assertIsNotNone(win.FindName("KeysPanel"))
+                self.assertIsNotNone(win.FindName("CreateKeyCard"))
+                self.assertIsNotNone(win.FindName("CreatedKeyCard"))
+                self.assertIsNotNone(win.FindName("TxtNewKeyName"))
+                self.assertIsNotNone(win.FindName("KeysBaseUrlText"))
+                self.assertIsNotNone(win.Resources["MiniDangerPillBtn"])
+                self.assertIsNotNone(win.Resources["KeyDeleteBtn"])
                 parsed_ok[0] = True
             except BaseException as exc:
                 err_box[0] = exc

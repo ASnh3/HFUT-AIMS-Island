@@ -261,6 +261,7 @@ class IslandViewModel:
     progress_fraction: float = 0.0
     unlimited: bool = False
     requests_text: str = "— 次"
+    io_hint: str = ""
     monthly_hint: str = ""
     display_name: str = ""
     last_sync_text: str = ""
@@ -271,6 +272,7 @@ class IslandViewModel:
     pinned: bool = False
     mode: str = "compact"  # "compact" | "expanded" | "settings"
     hover_id: str | None = None
+    show_tooltip: bool = False
     delta_text: str = ""
     pulse_active: bool = False
     topmost: bool = True
@@ -1054,6 +1056,7 @@ class IslandRenderer:
             vm.percent_short,
             vm.unlimited,
             vm.requests_text,
+            vm.io_hint,
             vm.monthly_hint,
             vm.display_name,
             vm.last_sync_text,
@@ -1062,6 +1065,7 @@ class IslandRenderer:
             vm.warn_level,
             vm.pinned,
             vm.hover_id,
+            vm.show_tooltip,
             prog_bucket,
             spin_bucket,
         )
@@ -1231,7 +1235,7 @@ class IslandRenderer:
             )
 
             for idx, (label, value, sub) in enumerate(
-                [("今日请求", vm.requests_text, ""), ("每日上限", vm.limit_compact or "不限量", vm.monthly_hint)]
+                [("今日请求", vm.requests_text, vm.io_hint), ("每日上限", vm.limit_compact or "不限量", vm.monthly_hint)]
             ):
                 tx0 = px0 + idx * (tile_w + tile_gap)
                 tx1 = tx0 + tile_w
@@ -1362,30 +1366,40 @@ class IslandRenderer:
         )
         add_hit("action", act_x0, act_y0, px1, act_y1)
 
-        hover_hints = {
-            "refresh": "点击立即从平台同步最新用量",
-            "pin": "取消固定展开（移开自动收回）" if vm.pinned else "固定展开（防止移开自动收回）",
-            "settings": "打开灵动岛偏好设置",
-            "close": "退出 AIMS 灵动岛程序",
-        }
-        if vm.hover_id in hover_hints:
-            footer_text = hover_hints[vm.hover_id]
-            footer_col = APPLE_RED if vm.hover_id == "close" else TEXT_SECONDARY
-        else:
-            footer_text = self._footer_status_text(vm)
-            footer_col = TEXT_MUTED if vm.fresh else dot_col
         draw_mixed_text(
             draw,
             self.fonts,
             (px0 * T, (footer_y + 6.0) * T),
-            footer_text,
+            self._footer_status_text(vm),
             9.0 * T,
-            footer_col,
+            TEXT_MUTED if vm.fresh else dot_col,
             weight="regular",
             anchor_x="left",
             anchor_y="center",
             max_width=max(40.0, act_x0 - px0 - 10.0) * T,
         )
+
+        if vm.show_tooltip and vm.hover_id in hits:
+            label = {
+                "refresh": "刷新用量",
+                "pin": "取消固定" if vm.pinned else "固定展开",
+                "settings": "打开设置",
+                "close": "退出灵动岛",
+            }.get(vm.hover_id)
+            if label:
+                left, _, right, bottom = hits[vm.hover_id]
+                font_px = 11.5 * T
+                width = measure_mixed_text(self.fonts, label, font_px, "semibold")[0] + 18 * T
+                x = min((left + right - width) * 0.5, pw - width - 10 * T)
+                y = bottom + 4 * T
+                draw.rounded_rectangle(
+                    (x, y, x + width, y + 24 * T), radius=7 * T,
+                    fill=(28, 39, 55, 255), outline=(92, 111, 135, 255), width=max(1, round(T)),
+                )
+                draw_mixed_text(
+                    draw, self.fonts, (x + width * 0.5, y + 12 * T), label, font_px,
+                    TEXT_PRIMARY, weight="semibold", anchor_x="center", anchor_y="center",
+                )
 
         self._expanded_cache = (sig, layer, hits)
         return layer, hits
